@@ -13,14 +13,42 @@
     mode: "0644"
   become: true
 
-- name: Add PGDG apt repository
-  ansible.builtin.apt_repository:
-    repo: >-
-      deb [signed-by=/etc/apt/keyrings/postgresql.asc]
-      https://apt.postgresql.org/pub/repos/apt
-      {{ ansible_distribution_release }}-pgdg main
+# deb822_repository needs python3-debian on the node.
+- name: Install python3-debian (needed by deb822_repository)
+  ansible.builtin.apt:
+    name: python3-debian
     state: present
-    filename: pgdg
+  become: true
+
+- name: Check for python3-debian
+  ansible.builtin.stat:
+    path: /usr/lib/python3/dist-packages/debian/deb822.py
+  register: postgres_state_py_debian
+
+# Writes /etc/apt/sources.list.d/pgdg.sources (deb822 format).
+- name: Add PGDG apt repository
+  ansible.builtin.deb822_repository:
+    name: pgdg
+    types: [deb]
+    uris: https://apt.postgresql.org/pub/repos/apt
+    suites: ["{{ ansible_facts['distribution_release'] }}-pgdg"]
+    components: [main]
+    signed_by: /etc/apt/keyrings/postgresql.asc
+    state: present
+  become: true
+  when: postgres_state_py_debian.stat.exists
+
+- name: Note that a dry run can't check the PGDG source yet
+  ansible.builtin.debug:
+    msg: "python3-debian isn't installed yet, so this dry run skips the PGDG source. A real run installs it first."
+  when: not postgres_state_py_debian.stat.exists
+
+# The one-line source an earlier run wrote. Left in place, apt would list
+# the same repository twice.
+- name: Remove the old one-line PGDG source
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/pgdg.list
+    state: absent
   become: true
 
 # Install one major version by name. The unversioned postgresql and
@@ -38,7 +66,7 @@
     update_cache: true
   become: true
 
-- name: Mark PostgreSQL {{ postgres_state_pg_version }} as manually installed
+- name: Mark the PostgreSQL package as manually installed for version {{ postgres_state_pg_version }}
   ansible.builtin.command: apt-mark manual postgresql-{{ postgres_state_pg_version }}
   register: postgres_state_mark
   changed_when: "'set to manually installed' in postgres_state_mark.stdout

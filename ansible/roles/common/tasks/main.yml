@@ -50,6 +50,15 @@
   when: common_reboot_required.stat.exists
   tags: [packages, upgrade]
 
+# Ubuntu 26.04 dropped the Haskell "tldr" package. tealdeer provides the same
+# tldr command on 24.04 and 26.04, so remove the old one first (both own
+# /usr/bin/tldr) and install tealdeer below.
+- name: Remove the old tldr client
+  ansible.builtin.apt:
+    name: tldr
+    state: absent
+  become: true
+
 - name: Install apt packages
   ansible.builtin.apt:
     name:
@@ -75,7 +84,7 @@
       - bat              # creates batcat installed binary on Ubuntu, alias to 'bat' in zshrc
       - btop             # better top/htop
       - ncdu             # disk usage TUI
-      - tldr             # quick command examples
+      - tealdeer         # tldr command: quick command examples
       - glances          # system overview, good for quick SSH health checks
 
       # Data wrangling (essential on a K8s cluster)
@@ -95,18 +104,36 @@
     state: present
   become: true
 
-- name: Add neovim PPA
-  ansible.builtin.apt_repository:
-    repo: ppa:neovim-ppa/stable
-    state: present
+# The neovim "stable" PPA stopped publishing for current Ubuntu releases, and
+# 26.04 ships neovim 0.11 in universe, so install Ubuntu's own package.
+# Clear out the PPA source an earlier run added.
+- name: Find leftover neovim PPA sources
+  ansible.builtin.find:
+    paths: /etc/apt/sources.list.d
+    patterns: "*neovim*ppa*,*neovim-ppa*"
+  register: common_neovim_ppa_files
+
+- name: Remove leftover neovim PPA sources
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ common_neovim_ppa_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
   become: true
 
-- name: Install neovim from PPA
+- name: Install neovim
   ansible.builtin.apt:
     name: neovim
     state: present
     update_cache: true
   become: true
+
+# tealdeer starts with no pages; fetch them once for the login user.
+- name: Download tldr pages
+  ansible.builtin.command: tldr --update
+  args:
+    creates: "{{ ansible_facts['env']['HOME'] }}/.cache/tealdeer/tldr-pages"
 
 - name: Enable and start iscsid (required for Longhorn)
   ansible.builtin.systemd:
