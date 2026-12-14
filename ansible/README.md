@@ -48,7 +48,7 @@ ansible/
     │
     ├── network/
     │   ├── tasks/main.yml            # DHCP client ID = MAC, fixed MAC (optional), one public DNS setting per machine, resolv.conf -> stub
-    │   ├── tasks/{networkmanager,networkd,dns}.yml
+    │   ├── tasks/{resolved,networkmanager,networkd,dns}.yml
     │   └── templates/                # NM conf.d defaults, netplan drop-in, resolved drop-in
     │
     ├── laptop/
