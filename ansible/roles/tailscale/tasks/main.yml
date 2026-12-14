@@ -30,14 +30,18 @@
     dest: /etc/apt/sources.list.d/tailscale.list
     mode: "0644"
   become: true
+  register: tailscale_apt_source
   notify: Update apt cache
 
+# Same dry-run gap as the NVIDIA toolkit in roles/common: --check doesn't
+# write the source, so a node without Tailscale yet would fail here.
 - name: Install Tailscale
   ansible.builtin.apt:
     name: tailscale
     state: present
     update_cache: true
   become: true
+  when: not (ansible_check_mode and tailscale_apt_source is changed)
 
 - name: Enable and start tailscaled
   ansible.builtin.systemd:

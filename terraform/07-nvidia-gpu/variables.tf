@@ -54,7 +54,7 @@ variable "taint_gpu_node" {
 
     When true, only pods that explicitly tolerate the taint (i.e. GPU
     workloads) will schedule on Babbage. Non-GPU workloads will be pushed
-    to Epimetheus and Kabandha.
+    to the other nodes (Kabandha, Aida, ...).
 
     Trade-off:
       true  -- Babbage's CPU/RAM reserved for GPU workloads; cleaner

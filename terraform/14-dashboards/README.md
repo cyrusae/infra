@@ -6,8 +6,8 @@ Deploys the bedroom TV display stack:
 
 ### TODO: Fix assumptions (do not deploy this)
 
-- **Bedroom Display** — `display.dawnfire.casa`, pinned to Epimetheus (physically connected to bedroom TV)
-- **Epimetheus Remote** — `remote.dawnfire.casa`, mobile-friendly control interface, runs anywhere
+- **Bedroom Display** — `display.dawnfire.casa`, the page the bedroom TV shows. Runs on any node; the TV's kiosk node only opens it in a browser.
+- **Epimetheus Remote** — `remote.dawnfire.casa`, mobile-friendly control interface, runs anywhere. (The app keeps its name; the Epimetheus node is retired.)
 
 **Apply order:** Layer 5, step 5 — last module applied.
 
@@ -57,24 +57,17 @@ terraform apply
 
 ## Architecture
 
-### Bedroom Display (pinned to Epimetheus)
+### Bedroom Display
 
-The bedroom TV is physically connected to Epimetheus via HDMI. A browser running in kiosk mode on Epimetheus displays `display.dawnfire.casa`. The pod is pinned to Epimetheus via `nodeSelector: kubernetes.io/hostname: epimetheus` — if Epimetheus goes down, the pod doesn't reschedule elsewhere (there's nowhere useful for it to go).
+The bedroom TV is connected by HDMI to whichever node is in the Ansible `[kiosk]` group: Pandora once it's commissioned (it was Epimetheus, which is retired). That node runs Chromium in kiosk mode on tty1 and opens `display.dawnfire.casa`; see `ansible/roles/display_kiosk` and `display_kiosk_url` in its `host_vars`.
 
-This is intentional. The TV display is a nice-to-have. It doesn't need the same HA treatment as Pi-hole or Nextcloud.
+The display pod itself isn't pinned to the kiosk node. It serves a web page, so it can run on any node, and the TV keeps showing it if the kiosk node's k3s agent is down.
 
-**TV kiosk setup on Epimetheus** (Ansible layer3-epimetheus or manual):
-
-```bash
-# Install Chromium and set up kiosk autostart
-sudo apt install chromium-browser
-# Create autostart entry pointing to https://display.dawnfire.casa
-# (see Ansible role for full setup)
-```
+This is a nice-to-have. It doesn't need the same HA treatment as Pi-hole or Nextcloud.
 
 ### Epimetheus Remote
 
-The control interface for switching display modes (morning / afternoon / evening / TV). Not pinned — runs on any node and stays accessible even when Epimetheus is down. Access from phone via `https://remote.dawnfire.casa` on local network or Tailscale.
+The control interface for switching display modes (morning / afternoon / evening / TV). Not pinned — runs on any node and stays accessible even when the kiosk node is down. Access from phone via `https://remote.dawnfire.casa` on local network or Tailscale.
 
 ---
 
@@ -101,13 +94,12 @@ The `imagePullPolicy: Always` on both containers ensures a rollout restart actua
 | ---------- | --------- | ------------- |
 | `namespace` | `dashboards` | Deployment namespace |
 | `registry` | `registry.dawnfire.casa` | Registry for custom images |
-| `cert_issuer` | `letsencrypt-staging` | cert-manager ClusterIssuer |
+| `cert_issuer` | `letsencrypt-prod` | cert-manager ClusterIssuer |
 | `display_enabled` | `true` | Deploy bedroom display (set false if image not ready) |
 | `display_image` | `bedroom-display` | Image name in registry |
 | `display_image_tag` | `latest` | Image tag |
 | `display_hostname` | `display.dawnfire.casa` | Ingress hostname |
-| `display_node_selector` | `epimetheus` | Node to pin bedroom display to |
-| `remote_enabled` | `true` | Deploy Epimetheus Remote (set false if image not ready) |
+| `remote_enabled` | `true` | Deploy Epimetheus Remote, the remote-control app (set false if image not ready) |
 | `remote_image` | `epimetheus-remote` | Image name in registry |
 | `remote_image_tag` | `latest` | Image tag |
 | `remote_hostname` | `remote.dawnfire.casa` | Ingress hostname |

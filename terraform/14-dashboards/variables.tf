@@ -57,7 +57,8 @@ variable "display_hostname" {
 }
 
 # -------------------------------------------------------------------------
-# Epimetheus Remote
+# Epimetheus Remote (the remote-control app; named for the old kiosk node,
+# which is retired -- the [kiosk] group in Ansible drives the TV now)
 # -------------------------------------------------------------------------
 
 variable "remote_enabled" {

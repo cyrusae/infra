@@ -128,12 +128,20 @@ glances, jq, neovim, zellij, build-essential, stow, nvidia-container-toolkit, op
 
 ## Not covered by `site.yml`
 
-- [ ] Storage mount (`/mnt/storage`) -- depends on drive layout per node *(See below)*
+- [x] Storage mount (`/mnt/storage`) -- `roles/storage` runs in `site.yml`, but only acts on a node once you name its drive *(See below)*
 - [x] K3s installation (separate playbook: site-k3s.yml)
 
 ## `mnt` issue
 
-Each machine needs a `/mnt/storage`. This should go on the largest available drive. The question of "largest available drive" varies per individual machine and needs to be handled by hand.
+Each machine needs a `/mnt/storage`. This should go on the largest available drive. The question of "largest available drive" varies per individual machine, so you pick it.
+
+`site.yml` runs `roles/storage` on every node. Where `/mnt/storage` is already mounted it does nothing. Otherwise it prints the largest non-OS disk it can see and changes nothing, until you set `storage_device` (e.g. `"sdb"`) in that node's `host_vars`. Then it mounts that device by UUID, formatting it as ext4 only if it's completely blank (no filesystem, partition table or other signature). It stops instead of formatting anything else, and stops if `/mnt/storage` already has files in it.
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags storage --limit <node> --check --diff
+```
+
+The manual steps below still work if you'd rather do it by hand.
 
 After `site.yml` completes and before running `site-k3s.yml`, mount the storage drive on each node. K3s and Longhorn expect `/mnt/storage` to exist and be on the correct drive before they start.
 
@@ -196,7 +204,7 @@ sudo mount -a    # mounts everything in fstab -- if this errors, fix fstab befor
 **Node-specific notes:**
 
 - **Babbage:** 1TB drive at `/mnt/storage`. The 4TB and 8TB drives are not yet installed.
-- **Epimetheus:** 1TB drive at `/mnt/storage`
+- **Epimetheus:** retired Dec 2026.
 - **Kabandha:** ~500GB drive at `/mnt/storage`
 
 Using UUID in fstab rather than the device name (`/dev/sdb`) is important — device names can change if drives are added or the boot order changes. UUID is stable.

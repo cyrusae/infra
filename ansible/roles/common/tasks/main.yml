@@ -249,6 +249,10 @@
 # Images built on Babbage won't run elsewhere without this.
 # Manual source list avoids the $(ARCH) expansion bug in
 # the official install script.
+#
+# A release upgrade (e.g. 24.04 -> 26.04) comments out third-party
+# sources like this one, so the copy below rewrites the file and the
+# install refreshes the cache before it looks for the package.
 # -------------------------------------------------------
 
 - name: Add NVIDIA container toolkit GPG key
@@ -269,7 +273,19 @@
     dest: /etc/apt/sources.list.d/nvidia-container-toolkit.list
     mode: "0644"
   become: true
+  register: common_nvidia_toolkit_source
   notify: Update apt cache
+
+# A dry run (--check) doesn't write the source above, so apt can't see the
+# package yet and the install would fail with "No package matching". Skip it
+# in that case; a real run writes the source first.
+- name: Note that a dry run can't check the NVIDIA toolkit install yet
+  ansible.builtin.debug:
+    msg: >-
+      The NVIDIA container toolkit apt source is missing or out of date on
+      {{ inventory_hostname }}, so this dry run skips the install. A real run
+      writes the source first, then installs nvidia-container-toolkit.
+  when: ansible_check_mode and common_nvidia_toolkit_source is changed
 
 - name: Install nvidia-container-toolkit
   ansible.builtin.apt:
@@ -277,6 +293,7 @@
     state: present
     update_cache: true
   become: true
+  when: not (ansible_check_mode and common_nvidia_toolkit_source is changed)
 
 # -------------------------------------------------------
 # SSH keys from GitHub

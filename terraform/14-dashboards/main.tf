@@ -19,6 +19,15 @@
 # Both services can be individually disabled via display_enabled / remote_enabled
 # variables while you get images sorted.
 #
+# The TV itself is driven by whichever node is in the Ansible [kiosk] group
+# (Pandora once it's commissioned; it was Epimetheus, now retired). That node
+# runs Chromium on tty1 pointed at display_hostname (roles/display_kiosk).
+# Neither pod here needs to run on that node, so nothing is pinned.
+#
+# "Epimetheus Remote" is the name of the remote-control app and its image
+# (~/projects/epimetheus-remote), not the node. Renaming it means renaming
+# that image too.
+#
 
 # -------------------------------------------------------------------------
 # Namespace
@@ -167,7 +176,7 @@ resource "kubernetes_ingress_v1" "bedroom_display" {
 # -------------------------------------------------------------------------
 # Mobile-friendly interface for controlling the bedroom TV display mode
 # (morning / afternoon / evening / TV modes, etc.).
-# Not pinned to Epimetheus — runs anywhere and survives Epimetheus downtime.
+# Not pinned to any node -- runs anywhere and survives the kiosk node's downtime.
 
 resource "kubernetes_deployment_v1" "epimetheus_remote" {
   count = var.remote_enabled ? 1 : 0

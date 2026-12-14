@@ -21,6 +21,20 @@
     - common
 
 # -------------------------------------------------------
+# All nodes: /mnt/storage (roles/storage)
+# Does nothing on a node where /mnt/storage is already mounted.
+# Otherwise it only reports a candidate disk, unless storage_device
+# is set in that node's host_vars. Formats only a blank device.
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags storage --limit <node>
+# -------------------------------------------------------
+- name: Storage drive -- all nodes
+  hosts: homelab_nodes
+  tags: storage
+
+  roles:
+    - storage
+
+# -------------------------------------------------------
 # All nodes: network identity and DNS
 # DHCP client ID = MAC, optional fixed MAC on the wired NIC,
 # public DNS instead of the in-cluster Pi-hole, resolv.conf -> stub.
