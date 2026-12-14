@@ -51,11 +51,16 @@
   tags: [packages, upgrade]
 
 # Ubuntu 26.04 dropped the Haskell "tldr" package. tealdeer provides the same
-# tldr command on 24.04 and 26.04, so remove the old one first (both own
-# /usr/bin/tldr) and install tealdeer below.
-- name: Remove the old tldr client
+# tldr command, but Ubuntu's tealdeer package is too old on 24.04: before 1.7
+# it downloads pages from an old tldr.sh address that no longer serves the zip,
+# so `tldr --update` fails with "invalid Zip archive". Install tealdeer's own
+# release binary instead (below, next to yq), and remove both apt clients so
+# neither /usr/bin/tldr shadows it.
+- name: Remove the apt tldr clients
   ansible.builtin.apt:
-    name: tldr
+    name:
+      - tldr
+      - tealdeer
     state: absent
   become: true
 
@@ -84,7 +89,6 @@
       - bat              # creates batcat installed binary on Ubuntu, alias to 'bat' in zshrc
       - btop             # better top/htop
       - ncdu             # disk usage TUI
-      - tealdeer         # tldr command: quick command examples
       - glances          # system overview, good for quick SSH health checks
 
       # Data wrangling (essential on a K8s cluster)
@@ -129,11 +133,6 @@
     update_cache: true
   become: true
 
-# tealdeer starts with no pages; fetch them once for the login user.
-- name: Download tldr pages
-  ansible.builtin.command: tldr --update
-  args:
-    creates: "{{ ansible_facts['env']['HOME'] }}/.cache/tealdeer/tldr-pages"
 
 - name: Enable and start iscsid (required for Longhorn)
   ansible.builtin.systemd:
@@ -156,6 +155,23 @@
     mode: "0755"
     force: false
   become: true
+
+# tealdeer (the tldr command) from its GitHub releases. Static musl build,
+# checked against the release's own sha256 file. Re-downloads when a new
+# release changes the checksum.
+- name: Install tealdeer (tldr)
+  ansible.builtin.get_url:
+    url: https://github.com/tealdeer-rs/tealdeer/releases/latest/download/tealdeer-linux-x86_64-musl
+    checksum: sha256:https://github.com/tealdeer-rs/tealdeer/releases/latest/download/tealdeer-linux-x86_64-musl.sha256
+    dest: /usr/local/bin/tldr
+    mode: "0755"
+  become: true
+
+# tealdeer starts with no pages; fetch them once for the login user.
+- name: Download tldr pages
+  ansible.builtin.command: /usr/local/bin/tldr --update
+  args:
+    creates: "{{ ansible_facts['env']['HOME'] }}/.cache/tealdeer/tldr-pages"
 
 # lazygit from GitHub releases (no good apt source)
 - name: Get latest lazygit version
