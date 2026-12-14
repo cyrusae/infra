@@ -247,7 +247,7 @@ resource "kubernetes_service_v1" "pihole_dns" {
     }
 
     type                    = "LoadBalancer"
-    external_traffic_policy = "Cluster"
+    external_traffic_policy = "Local"
 
     port {
       name        = "dns-tcp"
