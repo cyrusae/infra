@@ -69,6 +69,12 @@
     name:
       # Shell & environment
       - zsh
+      # zsh add-ons. Nothing here writes shell config: the dotfiles repo's
+      # zsh/.zshrc.linux already sources each one from these packages' paths
+      # when the file exists (fzf from /usr/share/doc/fzf/examples/).
+      - fzf                      # Ctrl-R history search, Ctrl-T file picker, Alt-C cd
+      - zsh-autosuggestions      # grey suggestions from history as you type
+      - zsh-syntax-highlighting  # colours commands as you type
       - git
       - curl
       - wget
