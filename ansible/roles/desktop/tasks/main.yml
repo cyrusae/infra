@@ -51,6 +51,65 @@
     - desktop_nvidia_smi.rc != 0
     - desktop_nvidia_pkg.rc == 0
 
+# Keep unattended-upgrades away from the NVIDIA driver. Ubuntu ships driver
+# updates through the -security pocket, which unattended-upgrades installs by
+# default. Upgrading the driver's user-space libraries while the old kernel
+# module is still loaded breaks nvidia-smi and GPU pods ("Driver/library
+# version mismatch") until the next reboot, and nothing reboots these nodes.
+#
+# This is a blocklist, not `apt-mark hold`: a hold would also stop the
+# common role's dist-upgrade and ubuntu-drivers, so the driver would never be
+# patched. With the blocklist, driver updates still arrive when you run
+# site.yml at the keyboard, and the check below tells you to reboot.
+#
+# Covers the DKMS driver (nvidia-dkms-NNN builds the module for each new
+# kernel, which is what Babbage runs: its module is signed with the enrolled
+# MOK). Ubuntu's prebuilt signed modules (linux-modules-nvidia-*) are left
+# off on purpose: blocking them would let a kernel update land without a
+# matching NVIDIA module.
+- name: Keep unattended-upgrades from upgrading the NVIDIA driver
+  ansible.builtin.copy:
+    content: |
+      // Managed by Ansible (roles/desktop). Entries are regexes matched against
+      // the start of the package name. Driver updates come from site.yml runs.
+      Unattended-Upgrade::Package-Blacklist {
+          "nvidia-";
+          "libnvidia-";
+          "xserver-xorg-video-nvidia-";
+      };
+    dest: /etc/apt/apt.conf.d/51unattended-upgrades-nvidia
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+# After site.yml's dist-upgrade updates the driver, the module on disk is
+# newer than the one loaded. Say so, since /var/run/reboot-required doesn't
+# always catch it.
+- name: Compare the loaded NVIDIA module with the one on disk
+  ansible.builtin.shell: >-
+    set -o pipefail;
+    loaded=$(cat /sys/module/nvidia/version 2>/dev/null || true);
+    ondisk=$(modinfo -F version nvidia 2>/dev/null || true);
+    echo "${loaded}|${ondisk}"
+  args:
+    executable: /bin/bash
+  register: desktop_nvidia_versions
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Warn when the NVIDIA driver needs a reboot
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} has NVIDIA module {{ desktop_nvidia_versions.stdout.split('|')[1] }}
+      installed but {{ desktop_nvidia_versions.stdout.split('|')[0] }} loaded. Reboot it
+      before GPU pods run again.
+  when:
+    - desktop_nvidia_versions.stdout is defined
+    - desktop_nvidia_versions.stdout.split('|') | select | list | length == 2
+    - desktop_nvidia_versions.stdout.split('|')[0] != desktop_nvidia_versions.stdout.split('|')[1]
+
 - name: Check if NVIDIA runtime is already configured in containerd
   ansible.builtin.command:
     cmd: grep -q 'io.containerd.grpc.v1.cri.*runtimes.*nvidia' /etc/containerd/config.toml

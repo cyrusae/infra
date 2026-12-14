@@ -1,0 +1,8 @@
+---
+# roles/storage/defaults/main.yml
+
+# The block device (or partition) to use for /mnt/storage, without /dev/,
+# e.g. "sdb", "nvme1n1" or "sdb1". Set it per node in host_vars.
+# Left empty, the role only reports which device it would pick and changes
+# nothing, so running site.yml can never format or mount a disk you didn't name.
+storage_device: ""
