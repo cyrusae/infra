@@ -13,11 +13,12 @@ SealedSecrets.
 
 ## Critical: back up the master key
 
-The controller generates a private key on first install stored in:
+The controller generates a private key on first install, and by default adds a
+new one every 30 days (old keys are kept, so older SealedSecrets keep working).
+Each key is a Secret in `kube-system` named `sealed-secrets-key<suffix>`, labelled
+`sealedsecrets.bitnami.com/sealed-secrets-key`. Back up **all** of them.
 
-    kube-system/sealed-secrets-key (label: sealedsecrets.bitnami.com/sealed-secrets-key)
-
-**Back this up to Bitwarden before destroying the cluster:**
+**Back these up to Bitwarden before sealing anything you care about:**
 
 ```bash
 kubectl get secret -n kube-system \
@@ -25,7 +26,10 @@ kubectl get secret -n kube-system \
   -o yaml > sealed-secrets-master-key.yaml
 ```
 
-Store `sealed-secrets-master-key.yaml` in Bitwarden as a secure note.
+Store `sealed-secrets-master-key.yaml` in Bitwarden as an attachment. It is
+too long for a secure note (Bitwarden caps notes at 10,000 encrypted characters).
+The full procedure, including how to test the backup offline, is the Notion runbook
+"SealedSecrets: setup, key backup and restore" (Homelab > Runbooks).
 
 ## Rebuilding with an existing key
 
@@ -73,11 +77,23 @@ kubeseal --format=yaml --cert=pub-cert.pem < plain-secret.yaml > sealed-secret.y
 kubectl apply -f sealed-secret.yaml
 ```
 
+## Moving to Flux
+
+Flux manifests for this controller are in `infrastructure/sealed-secrets/`, wired up
+by `clusters/babbage/sealed-secrets.yaml` with `suspend: true`. They adopt this same
+Helm release (same name, namespace, chart version and values). The order:
+
+1. Back up and test the keys.
+2. `terraform state rm helm_release.sealed_secrets` in this module.
+3. Set `suspend: false`, push, and check `helm history sealed-secrets -n kube-system`.
+
+After that, don't apply or destroy this module.
+
 ## Inputs
 
 | Name | Type | Default | Description |
 |------|------|---------|-------------|
-| `chart_version` | string | `"2.16.1"` | Helm chart version |
+| `chart_version` | string | `"2.18.1"` | Helm chart version |
 
 ## Outputs
 

@@ -22,7 +22,9 @@ backend.hcl
 # Secrets
 backend.hcl
 plain-secret.yaml
+*.plain.yaml
 sealed-secrets-master-key.yaml
+sealed-secrets-key*.yaml
 secrets.env
 *.env
 

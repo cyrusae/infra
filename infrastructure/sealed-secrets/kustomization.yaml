@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Flux objects for the Sealed Secrets controller. The controller itself runs in
+# kube-system; these source/release objects live in flux-system.
+# Runbook: Notion > Homelab > Runbooks > "SealedSecrets: setup, key backup and restore".
+resources:
+  - helmrepository.yaml
+  - helmrelease.yaml
