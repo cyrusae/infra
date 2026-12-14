@@ -1,0 +1,45 @@
+---
+# roles/network/defaults/main.yml
+# Network identity and DNS for every node. See tasks/main.yml for what each
+# setting does. Group-wide values live in group_vars/all/main.yml; per-node
+# values (backend, wired interface, fixed MAC) live in host_vars.
+
+# Which network stack owns the node's interfaces.
+#   auto           -> NetworkManager if it is running, else networkd (netplan)
+#   NetworkManager -> autoinstall nodes (Kabandha, Aida, Pandora)
+#   networkd       -> netplan + systemd-networkd (Babbage)
+network_backend: auto
+
+# DHCP lease identity: ask for a lease with the MAC as the client ID instead
+# of an ID derived from /etc/machine-id, which changes on every reinstall.
+network_dhcp_client_id_mac: true
+
+# Fixed, locally administered MAC for the wired NIC, so the Eero reservation
+# follows the node and not the USB adapter. Empty = keep the hardware MAC.
+# On NetworkManager nodes it applies to every Ethernet device, so plug in only
+# one Ethernet port per node.
+network_ethernet_mac: ""
+
+# networkd only: the netplan ID of the wired NIC (the key under `ethernets:`
+# in the existing netplan files; `sudo netplan get ethernets` shows it).
+network_wired_interface: ""
+
+# DNS: ignore the DNS servers DHCP hands out (the Eeros hand out the in-cluster
+# Pi-hole first) and use these instead.
+network_ignore_dhcp_dns: true
+network_nameservers:
+  - 1.1.1.1
+  - 8.8.8.8
+
+# systemd-resolved's last resort when no other server is configured.
+network_fallback_dns:
+  - 1.1.1.1
+  - 8.8.8.8
+
+# Resolvers no node may use for itself (the Pi-hole MetalLB address).
+# The role won't switch /etc/resolv.conf to the stub while one of these is live.
+network_forbidden_resolvers:
+  - 192.168.4.241
+
+# Point /etc/resolv.conf at systemd-resolved's stub.
+network_manage_resolv_conf: true

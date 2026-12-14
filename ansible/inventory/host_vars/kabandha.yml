@@ -1,3 +1,8 @@
 ---
 node_ip: 192.168.4.28
 tailscale_hostname: kabandha.neon-cosmological.ts.net
+
+# Network (roles/network). Once the USB Ethernet adapter is in, give it a fixed
+# MAC so the Eero reservation survives an adapter swap. Move the reservation to
+# this MAC in the Eero app BEFORE the change takes effect (next reconnect).
+# network_ethernet_mac: "02:00:c0:a8:04:1c"   # .28

@@ -1,0 +1,51 @@
+---
+# NetworkManager nodes (the autoinstall laptops).
+
+- name: Write NetworkManager connection defaults (lease identity, fixed MAC)
+  ansible.builtin.template:
+    src: nm-homelab.conf.j2
+    dest: /etc/NetworkManager/conf.d/60-homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: network_nm_conf
+  notify: Reload NetworkManager
+
+# DNS isn't something NetworkManager.conf can default, so set it on each
+# saved Ethernet and Wi-Fi profile. A profile created later (a new adapter)
+# gets it on the next run of this role.
+- name: Ignore DHCP DNS on Ethernet and Wi-Fi profiles
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -euo pipefail
+      want_dns='{{ network_nameservers | join(",") }}'
+      nmcli -t -f UUID,TYPE connection show | while IFS=: read -r uuid type; do
+        case "$type" in
+          802-3-ethernet|802-11-wireless) ;;
+          *) continue ;;
+        esac
+        ignore=$(nmcli -g ipv4.ignore-auto-dns connection show "$uuid")
+        dns=$(nmcli -g ipv4.dns connection show "$uuid")
+        if [ "$ignore" != "yes" ] || [ "$dns" != "$want_dns" ]; then
+          nmcli connection modify "$uuid" ipv4.ignore-auto-dns yes ipv4.dns "$want_dns"
+          echo "CHANGED $uuid"
+        fi
+      done
+  become: true
+  register: network_nm_dns
+  changed_when: "'CHANGED' in network_nm_dns.stdout"
+  when:
+    - network_ignore_dhcp_dns | bool
+    - not ansible_check_mode
+
+- name: Say how to apply the NetworkManager changes
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: network settings changed. They take effect when
+      each connection next comes up. At the keyboard (or with a way back in):
+      `sudo nmcli device reapply <device>` for DNS, or a reboot for the lease
+      identity and fixed MAC. If you set network_ethernet_mac, move the Eero
+      reservation to {{ network_ethernet_mac }} first.
+  when: network_nm_conf.changed or (network_nm_dns.changed | default(false))

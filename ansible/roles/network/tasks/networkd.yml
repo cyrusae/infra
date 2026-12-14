@@ -1,0 +1,56 @@
+---
+# Netplan + systemd-networkd nodes (Babbage).
+
+- name: Check that the wired interface is set
+  ansible.builtin.assert:
+    that:
+      - network_wired_interface | length > 0
+    fail_msg: >-
+      {{ inventory_hostname }} uses networkd: set network_wired_interface in
+      host_vars to the netplan ID of its wired NIC (`sudo netplan get ethernets`).
+
+- name: Write and validate the netplan settings
+  become: true
+  block:
+    - name: Write the netplan file for the wired NIC
+      ansible.builtin.template:
+        src: netplan-homelab.yaml.j2
+        dest: /etc/netplan/60-homelab.yaml
+        owner: root
+        group: root
+        mode: "0600"   # netplan warns about group/world-readable files
+        backup: true
+      register: network_netplan_file
+
+    - name: Validate netplan config
+      ansible.builtin.command: netplan generate
+      changed_when: false
+      when: network_netplan_file.changed and not ansible_check_mode
+
+  rescue:
+    - name: Put the previous netplan file back
+      ansible.builtin.copy:
+        src: "{{ network_netplan_file.backup_file }}"
+        dest: /etc/netplan/60-homelab.yaml
+        remote_src: true
+        mode: "0600"
+      when: network_netplan_file.backup_file is defined
+
+    - name: Remove the new netplan file (there was no previous one)
+      ansible.builtin.file:
+        path: /etc/netplan/60-homelab.yaml
+        state: absent
+      when: network_netplan_file.backup_file is not defined
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: "netplan rejected 60-homelab.yaml; it was rolled back. See the error above."
+
+- name: Say how to apply the netplan change  # noqa: no-handler (a message, not an action)
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: /etc/netplan/60-homelab.yaml changed. Apply it at
+      the keyboard with `sudo netplan apply` (or reboot), then check `resolvectl
+      dns` and `ip -br a`. If you set network_ethernet_mac, move the Eero
+      reservation to {{ network_ethernet_mac }} first.
+  when: network_netplan_file.changed

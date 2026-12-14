@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# Connection defaults for {{ inventory_hostname }} (roles/network).
+# These apply to any connection on a matching device that doesn't set the
+# property itself, including profiles NetworkManager creates for a new USB
+# adapter. They take effect the next time a connection comes up.
+
+[connection-homelab-ethernet]
+match-device=type:ethernet
+{% if network_dhcp_client_id_mac %}
+ipv4.dhcp-client-id=mac
+{% endif %}
+{% if network_ethernet_mac %}
+ethernet.cloned-mac-address={{ network_ethernet_mac }}
+{% endif %}
+
+[connection-homelab-wifi]
+match-device=type:wifi
+{% if network_dhcp_client_id_mac %}
+ipv4.dhcp-client-id=mac
+{% endif %}

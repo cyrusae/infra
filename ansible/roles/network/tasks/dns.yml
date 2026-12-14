@@ -1,0 +1,98 @@
+---
+# DNS on every node: FallbackDNS, and /etc/resolv.conf -> resolved's stub.
+#
+# k3s sees the stub (127.0.0.53) and hands CoreDNS the real upstream list in
+# /run/systemd/resolve/resolv.conf instead. So that list must not contain the
+# in-cluster Pi-hole, or cluster DNS depends on one of its own pods. The
+# symlink switch below waits until it doesn't.
+
+- name: Write systemd-resolved drop-in (FallbackDNS)
+  ansible.builtin.template:
+    src: resolved-homelab.conf.j2
+    dest: /etc/systemd/resolved.conf.d/60-homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart systemd-resolved
+
+- name: Read resolved's upstream list
+  ansible.builtin.slurp:
+    src: /run/systemd/resolve/resolv.conf
+  register: network_upstream_resolv
+  failed_when: false
+
+- name: Find forbidden resolvers in use
+  ansible.builtin.set_fact:
+    network_forbidden_in_use: >-
+      {{ (network_upstream_resolv.content | default('') | b64decode).splitlines()
+         | select('match', '^nameserver\s')
+         | map('regex_replace', '^nameserver\s+(\S+).*$', '\1')
+         | select('in', network_forbidden_resolvers)
+         | list }}
+
+- name: Warn about forbidden resolvers
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} is still using {{ network_forbidden_in_use | join(', ') }}
+      as a resolver. Apply the network change above first (netplan apply,
+      nmcli device reapply or a reboot), then re-run this role.
+  when: network_forbidden_in_use | length > 0
+
+- name: Check /etc/resolv.conf
+  ansible.builtin.stat:
+    path: /etc/resolv.conf
+    follow: false
+  register: network_resolv_conf
+
+- name: Check whether /etc/resolv.conf is locked (chattr +i)
+  ansible.builtin.command: lsattr -d /etc/resolv.conf
+  register: network_resolv_lsattr
+  changed_when: false
+  failed_when: false
+  when:
+    - network_resolv_conf.stat.exists
+    - not network_resolv_conf.stat.islnk
+
+- name: Note whether resolv.conf is already the stub
+  ansible.builtin.set_fact:
+    network_resolv_is_stub: >-
+      {{ network_resolv_conf.stat.islnk | default(false)
+         and network_resolv_conf.stat.lnk_source | default('') == '/run/systemd/resolve/stub-resolv.conf' }}
+    network_resolv_locked: >-
+      {{ 'i' in (network_resolv_lsattr.stdout | default('') | split(' ') | first) }}
+
+- name: Say why resolv.conf was left alone (locked)
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: /etc/resolv.conf is locked with chattr +i, so it
+      was left alone. Once the network change is applied and `resolvectl dns`
+      shows no {{ network_forbidden_resolvers | join(', ') }}: run
+      `sudo chattr -i /etc/resolv.conf`, re-run this role, then
+      `sudo systemctl restart k3s` (or k3s-agent) so CoreDNS picks up the new list.
+  when:
+    - network_manage_resolv_conf | bool
+    - not (network_resolv_is_stub | bool)
+    - network_resolv_locked | bool
+
+- name: Point /etc/resolv.conf at the systemd-resolved stub
+  ansible.builtin.file:
+    src: /run/systemd/resolve/stub-resolv.conf
+    dest: /etc/resolv.conf
+    state: link
+    force: true
+  become: true
+  register: network_resolv_link
+  when:
+    - network_manage_resolv_conf | bool
+    - not (network_resolv_is_stub | bool)
+    - not (network_resolv_locked | bool)
+    - network_forbidden_in_use | length == 0
+
+- name: Remind to restart k3s after the resolv.conf switch  # noqa: no-handler (a message, not an action)
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: /etc/resolv.conf now points at the stub. If k3s
+      runs here, restart it (`sudo systemctl restart k3s` or `k3s-agent`) so
+      CoreDNS and kubelet pick up the new upstream list.
+  when: network_resolv_link.changed | default(false)

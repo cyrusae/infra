@@ -37,6 +37,18 @@ etcdctl_version: "v3.6.14"   # matches the etcd bundled in k3s 1.35.11 and 1.36.
 # OS patching (common role). Upgrades packages; never reboots on its own.
 common_apt_upgrade: true
 
+# Network identity and DNS (network role; defaults in roles/network/defaults).
+# Every node ignores the DNS servers DHCP hands out, because the Eeros give out
+# the in-cluster Pi-hole (192.168.4.241) first, and uses these instead.
+network_nameservers:
+  - 1.1.1.1
+  - 8.8.8.8
+network_forbidden_resolvers:
+  - 192.168.4.241
+# Fixed MACs (network_ethernet_mac, set per node in host_vars) are locally
+# administered: 02:00:c0:a8:04:XX, where c0:a8:04 is 192.168.4 and XX is the
+# node's reserved last octet in hex (.28 -> 1c). Unique by construction.
+
 # Postgres (for Terraform)
 postgres_state_password: "{{ vault_postgres_state_password }}"
 

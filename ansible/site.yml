@@ -21,6 +21,18 @@
     - common
 
 # -------------------------------------------------------
+# All nodes: network identity and DNS
+# DHCP client ID = MAC, optional fixed MAC on the wired NIC,
+# public DNS instead of the in-cluster Pi-hole, resolv.conf -> stub.
+# Never bounces a connection; prints what to apply at the keyboard.
+# -------------------------------------------------------
+- name: Network identity and DNS -- all nodes
+  hosts: homelab_nodes
+
+  roles:
+    - network
+
+# -------------------------------------------------------
 # All nodes: display user + getty auto-login on tty1
 # User exists on every node. What it actually runs depends
 # on which behavior role is applied below.
@@ -32,7 +44,8 @@
     - display
 
 # -------------------------------------------------------
-# Laptop nodes: power management (no sleep, ignore lid)
+# Laptop nodes: power management (no sleep, ignore lid),
+# Wi-Fi off once wired (laptop_wifi_enabled)
 # Kabandha (Aida, Pandora once commissioned)
 # -------------------------------------------------------
 - name: Laptop power management

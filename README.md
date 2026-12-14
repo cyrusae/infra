@@ -27,8 +27,12 @@ ansible/
     │   ├── tasks/main.yml            # packages, rust, cargo tools, dotfiles, NVIDIA toolkit, chrony
     │   └── handlers/main.yml
     │
+    ├── network/
+    │   ├── tasks/main.yml            # DHCP client ID = MAC, fixed MAC (optional), public DNS, resolv.conf -> stub
+    │   └── templates/
+    │
     ├── laptop/
-    │   ├── tasks/main.yml            # power management: mask sleep, logind.conf, consoleblank
+    │   ├── tasks/main.yml            # power management: mask sleep, logind.conf, consoleblank; Wi-Fi off once wired
     │   └── handlers/main.yml
     │
     ├── desktop/
