@@ -5,7 +5,7 @@
 # Installs xorg + openbox + chromium, then drops a start-display.sh that
 # starts a minimal X session and opens display_kiosk_url in kiosk mode.
 #
-# Applied to: epimetheus (via site.yml play) -- and any future node with a URL
+# Applied to: hosts in [kiosk] (via site.yml play) -- and any future node with a URL
 # Depends on: roles/display having run first
 #
 # SKIP CONDITION: if display_kiosk_url is not set (or empty), this role does

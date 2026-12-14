@@ -1,6 +1,6 @@
 ---
 # roles/laptop/tasks/main.yml
-# Applied to nodes in the [laptops] group: Epimetheus, Kabandha.
+# Applied to nodes in the [laptops] group (Kabandha today).
 # Ubuntu Server defaults are laptop-optimized. These tasks prevent the node
 # from sleeping, suspending, or reacting to lid close / power button.
 # See ARCHIVE - K3s Migration for the original Kabandha incident.

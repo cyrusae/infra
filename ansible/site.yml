@@ -33,7 +33,7 @@
 
 # -------------------------------------------------------
 # Laptop nodes: power management (no sleep, ignore lid)
-# Epimetheus, Kabandha
+# Kabandha (Aida, Pandora once commissioned)
 # -------------------------------------------------------
 - name: Laptop power management
   hosts: laptops
@@ -65,14 +65,15 @@
     - babbage_quirks
 
 # -------------------------------------------------------
-# Epimetheus: Chromium kiosk display
-# Opens display_kiosk_url (set in host_vars/epimetheus.yml) on tty1.
+# Kiosk display: Chromium on tty1 for hosts in [kiosk]
+# (Pandora once it's commissioned; was Epimetheus).
+# Opens display_kiosk_url (set in that host's host_vars) on tty1.
 # Role is a no-op if display_kiosk_url is not set -- safe to run
 # before the URL is live. Set the variable and re-run once the
 # registry and dashboard services are back up.
 # -------------------------------------------------------
-- name: Epimetheus kiosk display
-  hosts: epimetheus
+- name: Kiosk display
+  hosts: kiosk
 
   roles:
     - display_kiosk

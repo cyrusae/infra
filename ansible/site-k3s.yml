@@ -64,6 +64,29 @@
   gather_facts: true
   serial: 1
 
+  pre_tasks:
+    # Kubernetes doesn't support a kubelet newer than its API server. Agents
+    # install at k3s_version, so refuse if that's a newer minor than Babbage.
+    - name: Read the k3s version running on the primary
+      ansible.builtin.command: k3s --version
+      delegate_to: "{{ k3s_primary_host }}"
+      register: k3s_agent_server_version
+      changed_when: false
+      run_once: true
+
+    - name: Refuse to install agents newer than the control plane
+      ansible.builtin.assert:
+        that: >-
+          (k3s_version | regex_search('[0-9]+[.][0-9]+'))
+          is version(k3s_agent_server_version.stdout | regex_search('[0-9]+[.][0-9]+'), '<=')
+        fail_msg: >-
+          k3s_version is {{ k3s_version }}, but {{ k3s_primary_host }} runs
+          {{ k3s_agent_server_version.stdout_lines | first }}. Upgrade the
+          primary first (site-k3s.yml --limit {{ k3s_primary_host }}
+          -e k3s_allow_upgrade=true), then add agents.
+        success_msg: "Agents won't be newer than the control plane."
+      run_once: true
+
   roles:
     - k3s_agent
 
@@ -102,10 +125,11 @@
       ansible.builtin.debug:
         msg: "{{ etcd_members.stdout_lines }}"
 
+    # Match the whole STATUS cell: a bare 'started' also matches 'unstarted'.
     - name: Confirm every expected etcd member is started
       ansible.builtin.assert:
         that: >-
-          etcd_members.stdout_lines | select('search', 'started') | list | length
+          etcd_members.stdout_lines | select('search', '[|] *started *[|]') | list | length
           == (groups['k3s_control'] | default([]) | length) + 1
         fail_msg: >
           Expected {{ (groups['k3s_control'] | default([]) | length) + 1 }} started

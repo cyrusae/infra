@@ -15,7 +15,6 @@ ansible/
 │   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes
 │   └── host_vars/
 │       ├── babbage.yml               # isolcpus, node_ip, tailscale_hostname, tailscale_exit_node
-│       ├── epimetheus.yml            # node_ip, tailscale_hostname
 │       └── kabandha.yml              # node_ip, tailscale_hostname
 │
 ├── group_vars/
