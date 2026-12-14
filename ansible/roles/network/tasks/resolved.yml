@@ -1,0 +1,54 @@
+---
+# systemd-resolved itself, before anything in this role relies on it.
+#
+# On Ubuntu 24.04 and later, resolved is its own package (systemd-resolved),
+# and an autoinstall from a minimal seed may not have it. Its package also
+# ships no /etc/systemd/resolved.conf.d, so the drop-in folder has to be made
+# here (Kabandha, Dec 2026).
+#
+# Order matters: the drop-in goes in first, so that if the package is new it
+# starts with the public servers already set. Installing the package turns
+# /etc/resolv.conf into the stub symlink and starts the service.
+
+- name: Note whether systemd-resolved is installed
+  ansible.builtin.set_fact:
+    network_resolved_present: "{{ 'systemd-resolved.service' in ansible_facts.services }}"
+
+- name: Make the systemd-resolved drop-in folder
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Write systemd-resolved drop-in (DNS, FallbackDNS)
+  ansible.builtin.template:
+    src: resolved-homelab.conf.j2
+    dest: /etc/systemd/resolved.conf.d/60-homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart systemd-resolved
+
+- name: Install systemd-resolved
+  ansible.builtin.apt:
+    name: systemd-resolved
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  when:
+    - not (network_resolved_present | bool)
+    - ansible_facts['os_family'] == 'Debian'
+
+# In a dry run on a node that doesn't have it yet, there is no unit to look at.
+- name: Keep systemd-resolved enabled and running
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    enabled: true
+    state: started
+  become: true
+  when: (network_resolved_present | bool) or not ansible_check_mode

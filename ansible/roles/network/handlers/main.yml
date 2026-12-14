@@ -4,3 +4,5 @@
     name: systemd-resolved
     state: restarted
   become: true
+  # A dry run on a node that doesn't have resolved yet has nothing to restart.
+  when: (network_resolved_present | default(true) | bool) or not ansible_check_mode

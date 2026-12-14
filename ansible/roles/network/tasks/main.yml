@@ -43,6 +43,9 @@
                if ansible_facts.services['NetworkManager.service'].state | default('') == 'running'
                else 'networkd') }}
 
+- name: Set up systemd-resolved (installed, running, drop-in in place)
+  ansible.builtin.include_tasks: resolved.yml
+
 - name: NetworkManager nodes
   ansible.builtin.include_tasks: networkmanager.yml
   when: network_backend_effective == 'NetworkManager'
@@ -51,5 +54,5 @@
   ansible.builtin.include_tasks: networkd.yml
   when: network_backend_effective == 'networkd'
 
-- name: DNS (systemd-resolved and /etc/resolv.conf)
+- name: DNS (check resolved's servers, /etc/resolv.conf)
   ansible.builtin.include_tasks: dns.yml
