@@ -1,5 +1,5 @@
 ---
 postgres_state_db: terraform_state
 postgres_state_user: terraform
-postgres_state_pg_version: "18"   # PGDG major to install and configure. Change only after pg_upgradecluster.
+postgres_state_pg_version: "19"   # PGDG major to install and configure. Change only after pg_upgradecluster.
 # postgres_state_password: set via vault — no default intentionally
