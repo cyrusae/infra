@@ -91,8 +91,8 @@
 
       # Modern CLI replacements
       - ripgrep          # rg -- fast grep
-      - fd-find          # fdfind -- fast find (note: binary is 'fdfind' on Ubuntu, alias to 'fd' in zshrc)
-      - bat              # creates batcat installed binary on Ubuntu, alias to 'bat' in zshrc
+      - fd-find          # fdfind -- fast find (binary is 'fdfind' on Ubuntu; the dotfiles' .zshrc detects it)
+      - bat              # binary is 'batcat' on Ubuntu; the dotfiles' .zshrc detects it
       - btop             # better top/htop
       - ncdu             # disk usage TUI
       - glances          # system overview, good for quick SSH health checks
@@ -260,8 +260,11 @@
   ansible.builtin.shell:
     cmd: |
       set -o pipefail
-      curl -LsSf https://astral.sh/uv/install.sh | sh
+      curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh
     executable: /bin/bash
+  # UV_NO_MODIFY_PATH: don't append to ~/.zshrc and friends. Those are stow
+  # symlinks into ~/.dotfiles, so an append would dirty the dotfiles clone.
+  # The dotfiles' .zshrc puts ~/.local/bin on PATH instead.
   when: not common_uv_stat.stat.exists
   changed_when: true
   # noqa: command-instead-of-module
@@ -329,10 +332,6 @@
   changed_when: false
   # One-shot bootstrap -- pulls current GitHub keys and appends them.
   # authorized_key below manages keys declaratively after this.
-
-  # Ignore the warnings about "[DEPRECATION WARNING]: Importing 'to_native' from 'ansible.module_utils._text' is deprecated."
-  # That's the module's job to fix, I can't do anything about it.
-  # It will be fixed naturally in a future update.
 
 - name: Import SSH public keys from GitHub
   ansible.posix.authorized_key:

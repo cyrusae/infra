@@ -92,7 +92,7 @@ uv venv
 source .venv/bin/activate
 
 uv pip install ansible ansible-dev-tools
-uv run python -m ansible galaxy collection install -r requirements.yml -p ./collections
+uv run python -m ansible galaxy collection install -r requirements.yml -p ./collections --upgrade
 ```
 
 ansible-lint *will* be a miserable fuck about not being able to find its friends otherwise.

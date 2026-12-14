@@ -107,7 +107,7 @@
 
 - name: Grant terraform user privileges on terraform database
   community.postgresql.postgresql_privs:
-    db: "{{ postgres_state_db }}"
+    login_db: "{{ postgres_state_db }}"
     role: "{{ postgres_state_user }}"
     type: database
     privs: ALL

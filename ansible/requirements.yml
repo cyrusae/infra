@@ -1,9 +1,14 @@
 # ansible/requirements.yml
 ---
 collections:
+  # 2.2.0 drops the deprecated ansible.module_utils._text and .six imports
+  # (the to_native / six warnings from authorized_key and mount); 2.2.1 also
+  # fixes a symlink privilege-escalation bug in authorized_key.
   - name: ansible.posix
-    version: ">=2.1.0"
+    version: ">=2.2.1"
   - name: community.general
     version: ">=12.4.0"
+  # 5.0.0 drops the deprecated ansible.module_utils.six import (postgresql_db)
+  # and removes the db/database aliases; postgres_state uses login_db.
   - name: community.postgresql
-    version: ">=4.2.0"
+    version: ">=5.0.0"
