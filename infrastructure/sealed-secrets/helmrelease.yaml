@@ -1,0 +1,30 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: sealed-secrets
+  namespace: flux-system
+spec:
+  interval: 1h
+  # These three must match the release Terraform installed (terraform/04-sealed-secrets),
+  # so helm-controller takes over that release instead of installing a second one.
+  # Without releaseName, targetNamespace makes the name "kube-system-sealed-secrets".
+  releaseName: sealed-secrets
+  targetNamespace: kube-system
+  storageNamespace: kube-system
+  chart:
+    spec:
+      chart: sealed-secrets
+      # Same version Terraform pinned. Bump deliberately, after adoption, not during it.
+      version: "2.18.1"
+      sourceRef:
+        kind: HelmRepository
+        name: sealed-secrets
+        namespace: flux-system
+      interval: 24h
+  values:
+    # Same as Terraform. kubeseal's default controller name, and the name every
+    # runbook command uses.
+    fullnameOverride: sealed-secrets-controller
+    # Key renewal is left at the controller default (a new key every 30 days,
+    # old keys kept). See the runbook's rotation section before changing it.
