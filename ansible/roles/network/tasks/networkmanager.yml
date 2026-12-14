@@ -17,17 +17,34 @@
   become: true
   register: network_nm_conf
 
-# Re-reads conf.d and restarts NetworkManager's DNS handling. Active
-# connections stay up.
+# systemd-resolved keeps the per-link servers NetworkManager gave it earlier
+# (the Eero's Pi-hole) until something replaces them. Look for any, so a run
+# that stopped partway (conf.d already written) still finishes the switch.
+- name: Look for per-link DNS servers in systemd-resolved
+  ansible.builtin.command: resolvectl dns
+  register: network_resolved_dns
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: network_ignore_dhcp_dns | bool
+
+- name: Note whether any link still has its own DNS servers
+  ansible.builtin.set_fact:
+    network_link_dns_left: >-
+      {{ network_resolved_dns.stdout | default('')
+         | regex_search('(?m)^Link [0-9]+ \([^)]*\):[ \t]*[0-9a-fA-F:.]') is not none }}
+
+# Re-reads conf.d and applies it, DNS mode included. Active connections stay
+# up. With no flags, nmcli reloads everything (same as SIGHUP); passing
+# several flags fails on some versions ("extra argument").
 - name: Reload NetworkManager settings  # noqa: no-handler (must run before the DNS check in dns.yml)
-  ansible.builtin.command: nmcli general reload conf dns-full
+  ansible.builtin.command: nmcli general reload
   become: true
   changed_when: true
-  when: network_nm_conf.changed
+  when: network_nm_conf.changed or (network_link_dns_left | bool)
 
-# systemd-resolved keeps the per-link servers NetworkManager gave it earlier
-# (the Eero's Pi-hole) until something replaces them. Clear them on each
-# connected device. This only touches DNS; the links stay up.
+# Clear the old per-link servers on each connected device. This only
+# touches DNS; the links stay up.
 - name: Clear DNS servers NetworkManager already handed to systemd-resolved  # noqa: no-handler
   ansible.builtin.shell:
     executable: /bin/bash
@@ -39,8 +56,8 @@
   become: true
   changed_when: true
   when:
-    - network_nm_conf.changed
     - network_ignore_dhcp_dns | bool
+    - network_nm_conf.changed or (network_link_dns_left | bool)
 
 - name: Read NetworkManager's effective DNS mode
   ansible.builtin.command: NetworkManager --print-config
