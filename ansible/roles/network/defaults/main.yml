@@ -24,8 +24,11 @@ network_ethernet_mac: ""
 # in the existing netplan files; `sudo netplan get ethernets` shows it).
 network_wired_interface: ""
 
-# DNS: ignore the DNS servers DHCP hands out (the Eeros hand out the in-cluster
-# Pi-hole first) and use these instead.
+# DNS: the node resolves only through these, for every lookup on every
+# interface, and ignores whatever DHCP or router advertisements hand out (the
+# Eeros hand out the in-cluster Pi-hole first). NetworkManager nodes get
+# dns=none and systemd-resolved=false; networkd nodes get use-dns: false in
+# netplan.
 network_ignore_dhcp_dns: true
 network_nameservers:
   - 1.1.1.1

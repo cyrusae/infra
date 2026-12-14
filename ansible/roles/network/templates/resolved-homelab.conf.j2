@@ -1,4 +1,12 @@
 # {{ ansible_managed }}
-# roles/network: last-resort resolvers for systemd-resolved.
+# roles/network: DNS for {{ inventory_hostname }} itself.
+{% if network_ignore_dhcp_dns %}
+# DNS= with Domains=~. sends every lookup to these servers, whichever
+# interface (Wi-Fi, Ethernet, a new USB adapter) is up.
+{% endif %}
 [Resolve]
+{% if network_ignore_dhcp_dns %}
+DNS={{ network_nameservers | join(' ') }}
+Domains=~.
+{% endif %}
 FallbackDNS={{ network_fallback_dns | join(' ') }}

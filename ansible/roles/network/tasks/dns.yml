@@ -1,5 +1,6 @@
 ---
-# DNS on every node: FallbackDNS, and /etc/resolv.conf -> resolved's stub.
+# DNS on every node: global DNS servers for systemd-resolved (DNS=,
+# Domains=~., FallbackDNS=), and /etc/resolv.conf -> resolved's stub.
 #
 # k3s sees the stub (127.0.0.53) and hands CoreDNS the real upstream list in
 # /run/systemd/resolve/resolv.conf instead. So that list must not contain the
@@ -15,6 +16,10 @@
     mode: "0644"
   become: true
   notify: Restart systemd-resolved
+
+# Restart resolved now, so the check below sees the new servers.
+- name: Apply the resolved drop-in before checking
+  ansible.builtin.meta: flush_handlers
 
 - name: Read resolved's upstream list
   ansible.builtin.slurp:
@@ -35,8 +40,9 @@
   ansible.builtin.debug:
     msg: >-
       {{ inventory_hostname }} is still using {{ network_forbidden_in_use | join(', ') }}
-      as a resolver. Apply the network change above first (netplan apply,
-      nmcli device reapply or a reboot), then re-run this role.
+      as a resolver. On NetworkManager nodes, check the warning above about
+      NetworkManager's DNS settings, or reboot. On networkd nodes, run
+      `sudo netplan apply` at the keyboard. Then re-run this role.
   when: network_forbidden_in_use | length > 0
 
 - name: Check /etc/resolv.conf

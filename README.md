@@ -28,7 +28,7 @@ ansible/
     │   └── handlers/main.yml
     │
     ├── network/
-    │   ├── tasks/main.yml            # DHCP client ID = MAC, fixed MAC (optional), public DNS, resolv.conf -> stub
+    │   ├── tasks/main.yml            # DHCP client ID = MAC, fixed MAC (optional), one public DNS setting per machine, resolv.conf -> stub
     │   └── templates/
     │
     ├── laptop/
@@ -44,7 +44,7 @@ ansible/
     │   └── handlers/main.yml
     │
     ├── tailscale/
-    │   ├── tasks/main.yml            # install, bring up with subnet routes; exit node on Babbage
+    │   ├── tasks/main.yml            # install, bring up with subnet routes; Tailscale DNS off on every node; exit node on Babbage
     │   └── handlers/main.yml
     │
     ├── k3s_primary/

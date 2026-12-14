@@ -1,7 +1,13 @@
 ---
 # NetworkManager nodes (the autoinstall laptops).
+#
+# DNS is set once for the whole machine, not per connection: dns=none and
+# systemd-resolved=false in the conf.d file below stop NetworkManager handing
+# any DNS to systemd-resolved, and dns.yml gives resolved its global servers.
+# So it doesn't matter which profile or interface is up, and new Wi-Fi
+# networks or adapters need nothing.
 
-- name: Write NetworkManager connection defaults (lease identity, fixed MAC)
+- name: Write NetworkManager settings (DNS off, lease identity, fixed MAC)
   ansible.builtin.template:
     src: nm-homelab.conf.j2
     dest: /etc/NetworkManager/conf.d/60-homelab.conf
@@ -10,42 +16,58 @@
     mode: "0644"
   become: true
   register: network_nm_conf
-  notify: Reload NetworkManager
 
-# DNS isn't something NetworkManager.conf can default, so set it on each
-# saved Ethernet and Wi-Fi profile. A profile created later (a new adapter)
-# gets it on the next run of this role.
-- name: Ignore DHCP DNS on Ethernet and Wi-Fi profiles
+# Re-reads conf.d and restarts NetworkManager's DNS handling. Active
+# connections stay up.
+- name: Reload NetworkManager settings  # noqa: no-handler (must run before the DNS check in dns.yml)
+  ansible.builtin.command: nmcli general reload conf dns-full
+  become: true
+  changed_when: true
+  when: network_nm_conf.changed
+
+# systemd-resolved keeps the per-link servers NetworkManager gave it earlier
+# (the Eero's Pi-hole) until something replaces them. Clear them on each
+# connected device. This only touches DNS; the links stay up.
+- name: Clear DNS servers NetworkManager already handed to systemd-resolved  # noqa: no-handler
   ansible.builtin.shell:
     executable: /bin/bash
     cmd: |
       set -euo pipefail
-      want_dns='{{ network_nameservers | join(",") }}'
-      nmcli -t -f UUID,TYPE connection show | while IFS=: read -r uuid type; do
-        case "$type" in
-          802-3-ethernet|802-11-wireless) ;;
-          *) continue ;;
-        esac
-        ignore=$(nmcli -g ipv4.ignore-auto-dns connection show "$uuid")
-        dns=$(nmcli -g ipv4.dns connection show "$uuid")
-        if [ "$ignore" != "yes" ] || [ "$dns" != "$want_dns" ]; then
-          nmcli connection modify "$uuid" ipv4.ignore-auto-dns yes ipv4.dns "$want_dns"
-          echo "CHANGED $uuid"
-        fi
+      nmcli -t -f DEVICE,STATE device | while IFS=: read -r dev state; do
+        case "$state" in connected*) resolvectl revert "$dev" && echo "reverted $dev" ;; esac
       done
   become: true
-  register: network_nm_dns
-  changed_when: "'CHANGED' in network_nm_dns.stdout"
+  changed_when: true
   when:
+    - network_nm_conf.changed
     - network_ignore_dhcp_dns | bool
-    - not ansible_check_mode
 
-- name: Say how to apply the NetworkManager changes
+- name: Read NetworkManager's effective DNS mode
+  ansible.builtin.command: NetworkManager --print-config
+  register: network_nm_print_config
+  changed_when: false
+  check_mode: false
+
+- name: Warn if NetworkManager still manages DNS
   ansible.builtin.debug:
     msg: >-
-      {{ inventory_hostname }}: network settings changed. They take effect when
-      each connection next comes up. At the keyboard (or with a way back in):
-      `sudo nmcli device reapply <device>` for DNS, or a reboot for the lease
-      identity and fixed MAC. If you set network_ethernet_mac, move the Eero
-      reservation to {{ network_ethernet_mac }} first.
-  when: network_nm_conf.changed or (network_nm_dns.changed | default(false))
+      {{ inventory_hostname }}: NetworkManager's merged config doesn't say
+      dns=none and systemd-resolved=false, so another file in
+      /etc/NetworkManager/conf.d (or /usr/lib/NetworkManager/conf.d) is
+      overriding 60-homelab.conf.
+      `NetworkManager --print-config` shows the merged result.
+  when:
+    - network_ignore_dhcp_dns | bool
+    - not ansible_check_mode or not network_nm_conf.changed
+    - (network_nm_print_config.stdout is not search('(?m)^dns=none$'))
+      or (network_nm_print_config.stdout is not search('(?m)^systemd-resolved=false$'))
+
+- name: Say how to apply the lease identity and fixed MAC  # noqa: no-handler (a message, not an action)
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: NetworkManager settings changed. DNS applies
+      now. The lease identity{{ ' and fixed MAC' if network_ethernet_mac else '' }}
+      apply the next time each connection comes up: at the keyboard (or with
+      a way back in), `sudo nmcli device reapply <device>`, or a reboot.
+      {{ 'Move the Eero reservation to ' ~ network_ethernet_mac ~ ' first.' if network_ethernet_mac else '' }}
+  when: network_nm_conf.changed

@@ -17,6 +17,10 @@ network:
 {% if network_ignore_dhcp_dns %}
       dhcp4-overrides:
         use-dns: false
+      dhcp6-overrides:
+        use-dns: false
+      ra-overrides:
+        use-dns: false
       nameservers:
         addresses:
 {% for ns in network_nameservers %}

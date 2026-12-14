@@ -1,8 +1,24 @@
 # {{ ansible_managed }}
-# Connection defaults for {{ inventory_hostname }} (roles/network).
-# These apply to any connection on a matching device that doesn't set the
-# property itself, including profiles NetworkManager creates for a new USB
-# adapter. They take effect the next time a connection comes up.
+# NetworkManager settings for {{ inventory_hostname }} (roles/network).
+{% if network_ignore_dhcp_dns %}
+# NetworkManager stops passing DNS servers to systemd-resolved, whether they
+# come from DHCP, router advertisements or a profile, on Wi-Fi or Ethernet.
+# The node then resolves only through the servers in
+# /etc/systemd/resolved.conf.d/60-homelab.conf. Both keys are needed:
+#   dns=none               -> don't use resolved as the DNS plugin, and leave
+#                             /etc/resolv.conf alone
+#   systemd-resolved=false -> don't also send each connection's DNS to
+#                             resolved (this defaults to true, even with
+#                             dns=none)
+[main]
+dns=none
+systemd-resolved=false
+
+{% endif %}
+# The [connection-*] sections are defaults for any connection on a matching
+# device that doesn't set the property itself, including profiles
+# NetworkManager creates for a new USB adapter. They take effect the next
+# time a connection comes up.
 
 [connection-homelab-ethernet]
 match-device=type:ethernet
