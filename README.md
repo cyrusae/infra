@@ -12,7 +12,7 @@ ansible/
 ├── site-k3s.yml                      # Layer 2: K3s bootstrap (run second)
 │
 ├── inventory/
-│   ├── hosts.ini                     # node groups: desktops, laptops, k3s_servers
+│   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes
 │   └── host_vars/
 │       ├── babbage.yml               # isolcpus, node_ip, tailscale_hostname, tailscale_exit_node
 │       ├── epimetheus.yml            # node_ip, tailscale_hostname

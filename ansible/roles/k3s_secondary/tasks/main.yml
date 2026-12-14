@@ -1,7 +1,11 @@
 ---
 # roles/k3s_secondary/tasks/main.yml
-# Joins Epimetheus and Kabandha to the cluster as additional control plane nodes.
+# Joins a node as an ADDITIONAL CONTROL PLANE server (its own etcd member).
+# Applied to hosts in [k3s_control] by site-k3s.yml play 2.
 # Runs AFTER k3s_primary play has completed and the primary is Ready.
+#
+# HA needs an ODD number of servers (1, 3, 5). With 2, losing either one
+# stops etcd, which is worse than 1. Add servers one at a time.
 #
 # The join token is read from hostvars[k3s_primary_host] where it was set
 # as a fact during the primary play.
@@ -17,23 +21,27 @@
   ansible.builtin.template:
     src: k3s-config.yaml.j2
     dest: /etc/rancher/k3s/config.yaml
-    mode: "0644"
+    mode: "0600"   # holds the join token
   become: true
   vars:
     k3s_token: "{{ hostvars[k3s_primary_host]['k3s_primary_k3s_token'] }}"
-    # Check: is that the correct interaction with having renamed variables?
 
-- name: Check if K3s is already installed
-  ansible.builtin.stat:
-    path: /usr/local/bin/k3s
-  register: k3s_secondary_k3s_binary
+- name: Read installed K3s version (if any)
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_secondary_installed
+  changed_when: false
+  failed_when: false
 
-- name: Install K3s (secondary control plane)
+- name: Install or upgrade K3s (secondary control plane, pinned version)
   ansible.builtin.shell:
     cmd: set -o pipefail && curl -sfL https://get.k3s.io | sh -s - server
     executable: /bin/bash
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
   become: true
-  when: not k3s_secondary_k3s_binary.stat.exists
+  when: >-
+    k3s_secondary_installed.rc != 0
+    or (k3s_allow_upgrade | bool and k3s_version not in k3s_secondary_installed.stdout)
   changed_when: true
   # No --cluster-init here -- that's only for the primary.
   # server, token, node-ip all come from config.yaml.
@@ -67,11 +75,11 @@
   ansible.builtin.shell:
     cmd: |
       cd /tmp
-      curl -L https://github.com/etcd-io/etcd/releases/download/v3.6.6/etcd-v3.6.6-linux-amd64.tar.gz \
-        -o etcd-v3.6.6-linux-amd64.tar.gz
-      tar xzf etcd-v3.6.6-linux-amd64.tar.gz
-      cp etcd-v3.6.6-linux-amd64/etcdctl /usr/local/bin/
-      chmod +x /usr/local/bin/etcdctl
-      rm -rf etcd-v3.6.6-linux-amd64*
-    creates: /usr/local/bin/etcdctl
+      curl -fL https://github.com/etcd-io/etcd/releases/download/{{ etcdctl_version }}/etcd-{{ etcdctl_version }}-linux-amd64.tar.gz \
+        -o etcd-{{ etcdctl_version }}-linux-amd64.tar.gz
+      tar xzf etcd-{{ etcdctl_version }}-linux-amd64.tar.gz
+      cp etcd-{{ etcdctl_version }}-linux-amd64/etcdctl /usr/local/bin/etcdctl-{{ etcdctl_version }}
+      ln -sf /usr/local/bin/etcdctl-{{ etcdctl_version }} /usr/local/bin/etcdctl
+      rm -rf etcd-{{ etcdctl_version }}-linux-amd64*
+    creates: /usr/local/bin/etcdctl-{{ etcdctl_version }}
   become: true

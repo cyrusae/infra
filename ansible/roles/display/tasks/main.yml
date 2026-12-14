@@ -6,7 +6,7 @@
 # start-display.sh as a no-op stub -- display_btop or display_kiosk layer
 # on top to give the user something to actually run.
 #
-# Applied to: all nodes (k3s_servers)
+# Applied to: all nodes (homelab_nodes)
 # Requires: display_btop or display_kiosk to do anything visible
 
 - name: Create display user
