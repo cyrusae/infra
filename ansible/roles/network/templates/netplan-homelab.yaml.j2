@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+# Wired NIC settings for {{ inventory_hostname }} (roles/network).
+# Netplan merges this over the installer's file (50-cloud-init.yaml), so the
+# interface ID below must match the one used there. Takes effect on
+# `sudo netplan apply` or a reboot.
+network:
+  version: 2
+  ethernets:
+    {{ network_wired_interface }}:
+      dhcp4: true
+{% if network_dhcp_client_id_mac %}
+      dhcp-identifier: mac
+{% endif %}
+{% if network_ethernet_mac %}
+      macaddress: "{{ network_ethernet_mac }}"
+{% endif %}
+{% if network_ignore_dhcp_dns %}
+      dhcp4-overrides:
+        use-dns: false
+      nameservers:
+        addresses:
+{% for ns in network_nameservers %}
+          - {{ ns }}
+{% endfor %}
+{% endif %}

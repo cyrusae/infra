@@ -127,7 +127,7 @@ resource "kubernetes_deployment_v1" "nextcloud_db" {
       spec {
         container {
           name  = "postgres"
-          image = "postgres:18.2-alpine"
+          image = "postgres:18.7-alpine"
 
           env {
             name  = "POSTGRES_DB"
@@ -245,7 +245,7 @@ resource "kubernetes_deployment_v1" "nextcloud" {
       spec {
         container {
           name  = "nextcloud"
-          image = "nextcloud:33-apache"
+          image = "nextcloud:33.0.12-apache"
 
           env {
             name  = "NEXTCLOUD_TRUSTED_DOMAINS"
@@ -382,7 +382,7 @@ resource "kubernetes_cron_job_v1" "nextcloud_cron" {
 
             container {
               name  = "nextcloud-cron"
-              image = "nextcloud:33-apache"
+              image = "nextcloud:33.0.12-apache"
 
               command = ["php", "-f", "/var/www/html/cron.php"]
               security_context {

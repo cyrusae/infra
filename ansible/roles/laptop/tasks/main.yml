@@ -1,6 +1,7 @@
 ---
 # roles/laptop/tasks/main.yml
-# Applied to nodes in the [laptops] group: Epimetheus, Kabandha.
+# Applied to nodes in the [laptops] group (Kabandha today).
+# Also turns Wi-Fi off once a wired link is up (laptop_wifi_enabled).
 # Ubuntu Server defaults are laptop-optimized. These tasks prevent the node
 # from sleeping, suspending, or reacting to lid close / power button.
 # See ARCHIVE - K3s Migration for the original Kabandha incident.
@@ -37,3 +38,91 @@
     backrefs: true
   become: true
   notify: Update GRUB
+
+# -------------------------------------------------------
+# Wi-Fi off on wired laptops (laptop_wifi_enabled, see defaults)
+# A node with Ethernet and Wi-Fi both up can advertise an address it isn't
+# reachable on when one link drops; flannel can also pick the wrong one.
+# -------------------------------------------------------
+
+- name: Find Wi-Fi interfaces
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      for d in /sys/class/net/*; do
+        [ -d "$d/wireless" ] && basename "$d"
+      done || true
+  register: laptop_wifi_ifaces
+  changed_when: false
+
+- name: Decide whether Wi-Fi can go off
+  ansible.builtin.set_fact:
+    laptop_wifi_list: "{{ laptop_wifi_ifaces.stdout_lines }}"
+    laptop_default_iface: "{{ ansible_facts['default_ipv4']['interface'] | default('') }}"
+    laptop_ssh_on_wifi: >-
+      {{ laptop_wifi_ifaces.stdout_lines
+         | map('replace', '-', '_')
+         | select('in', ansible_facts)
+         | map('extract', ansible_facts)
+         | selectattr('ipv4', 'defined')
+         | map(attribute='ipv4.address')
+         | select('equalto', ansible_host | default(''))
+         | list | length > 0 }}
+
+- name: Gather service facts (is NetworkManager running?)
+  ansible.builtin.service_facts:
+
+- name: Note whether NetworkManager is running
+  ansible.builtin.set_fact:
+    laptop_nm_running: "{{ ansible_facts.services['NetworkManager.service'].state | default('') == 'running' }}"
+
+- name: Read the Wi-Fi radio state
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      if [ "{{ laptop_nm_running | bool }}" = "True" ]; then
+        nmcli radio wifi
+      else
+        rfkill list wifi | grep -q 'Soft blocked: no' && echo enabled || echo disabled
+      fi
+  register: laptop_wifi_state
+  changed_when: false
+  when: laptop_wifi_list | length > 0
+
+- name: Leave Wi-Fi on (no wired link carries the default route yet)
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: laptop_wifi_enabled is false, but Wi-Fi is left on
+      because {{ 'Ansible is connected over Wi-Fi' if (laptop_ssh_on_wifi | bool)
+      else 'the default route uses ' ~ laptop_default_iface }}. Plug in Ethernet,
+      move ansible_host to the wired address, and re-run.
+  when:
+    - not (laptop_wifi_enabled | bool)
+    - laptop_wifi_list | length > 0
+    - laptop_wifi_state.stdout | default('') == 'enabled'
+    - (laptop_ssh_on_wifi | bool) or laptop_default_iface in laptop_wifi_list or laptop_default_iface == ''
+
+- name: Turn Wi-Fi off (persists across reboots)
+  ansible.builtin.command: >-
+    {{ 'nmcli radio wifi off' if (laptop_nm_running | bool) else 'rfkill block wifi' }}
+  become: true
+  changed_when: true
+  when:
+    - not (laptop_wifi_enabled | bool)
+    - laptop_wifi_list | length > 0
+    - laptop_wifi_state.stdout | default('') == 'enabled'
+    - not (laptop_ssh_on_wifi | bool)
+    - laptop_default_iface | length > 0
+    - laptop_default_iface not in laptop_wifi_list
+
+- name: Turn Wi-Fi on
+  ansible.builtin.command: >-
+    {{ 'nmcli radio wifi on' if (laptop_nm_running | bool) else 'rfkill unblock wifi' }}
+  become: true
+  changed_when: true
+  when:
+    - laptop_wifi_enabled | bool
+    - laptop_wifi_list | length > 0
+    - laptop_wifi_state.stdout | default('') == 'disabled'

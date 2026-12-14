@@ -1,0 +1,53 @@
+---
+# roles/k3s_agent/tasks/main.yml
+# Joins a node to the cluster as a k3s AGENT (worker), not a server.
+# Since the July single-node change, Babbage is the only control plane; new
+# nodes (Turing, Pandora, the hand-me-down laptop) join here, with no etcd.
+# Runs AFTER the k3s_primary play, which sets the join token as a host fact.
+
+- name: Create K3s config directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Write K3s agent config file
+  ansible.builtin.template:
+    src: k3s-agent-config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0600"   # holds the join token
+  become: true
+  vars:
+    k3s_token: "{{ hostvars[k3s_primary_host]['k3s_primary_k3s_token'] }}"
+
+- name: Read installed K3s version (if any)
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_agent_installed
+  changed_when: false
+  failed_when: false
+
+- name: Install K3s agent at the pinned version
+  ansible.builtin.shell:
+    cmd: set -o pipefail && curl -sfL https://get.k3s.io | sh -s - agent
+    executable: /bin/bash
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+  become: true
+  when: >-
+    k3s_agent_installed.rc != 0
+    or (k3s_allow_upgrade | bool and k3s_version not in k3s_agent_installed.stdout)
+  changed_when: true
+  # server, token and node-ip come from config.yaml.
+
+- name: Wait for this node to reach Ready (checked from the primary)
+  ansible.builtin.command: >
+    k3s kubectl get node {{ inventory_hostname }}
+    -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+  delegate_to: "{{ k3s_primary_host }}"
+  become: true
+  register: k3s_agent_node_ready_status
+  until: k3s_agent_node_ready_status.stdout == "True"
+  retries: 30
+  delay: 10
+  changed_when: false

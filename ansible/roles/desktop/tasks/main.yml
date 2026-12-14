@@ -8,6 +8,49 @@
 # Turing and any future desktop nodes will get this role without
 # inheriting Babbage's hardware defect workaround.
 
+# NVIDIA driver. Needed on Turing. If a driver package is already installed
+# (Babbage may already have 580), leave it alone even when nvidia-smi fails: that usually
+# means Secure Boot is blocking the module, and reinstalling won't fix it.
+# Secure Boot must be off (or a MOK enrolled) or the module won't load.
+# Set desktop_install_nvidia_driver: false in host_vars to skip the install.
+- name: Check for a working NVIDIA driver
+  ansible.builtin.command: nvidia-smi
+  register: desktop_nvidia_smi
+  changed_when: false
+  failed_when: false
+
+- name: Check for an installed NVIDIA driver package
+  ansible.builtin.shell: >-
+    set -o pipefail &&
+    dpkg-query -W -f='${Package} ${Status}\n' 'nvidia-driver-*' 2>/dev/null
+    | grep ' install ok installed$'
+  args:
+    executable: /bin/bash
+  register: desktop_nvidia_pkg
+  changed_when: false
+  failed_when: false
+
+- name: Install the recommended NVIDIA driver
+  ansible.builtin.command: ubuntu-drivers install
+  become: true
+  when:
+    - desktop_nvidia_smi.rc != 0
+    - desktop_nvidia_pkg.rc != 0
+    - desktop_install_nvidia_driver | default(true) | bool
+  changed_when: true
+  # Reboot afterwards, then re-run this role so nvidia-ctk can configure containerd.
+
+- name: Warn when a driver is installed but not loaded
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} has {{ desktop_nvidia_pkg.stdout_lines | map('regex_replace', ' .*$', '') | join(', ') }}
+      installed but nvidia-smi fails. Check `mokutil --sb-state`; if Secure Boot
+      is on, enroll the MOK at the blue MokManager screen on reboot, or reboot
+      if you just installed the driver. Not reinstalling.
+  when:
+    - desktop_nvidia_smi.rc != 0
+    - desktop_nvidia_pkg.rc == 0
+
 - name: Check if NVIDIA runtime is already configured in containerd
   ansible.builtin.command:
     cmd: grep -q 'io.containerd.grpc.v1.cri.*runtimes.*nvidia' /etc/containerd/config.toml

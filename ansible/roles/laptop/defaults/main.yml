@@ -1,0 +1,9 @@
+---
+# roles/laptop/defaults/main.yml
+
+# Wired laptop nodes run with Wi-Fi off: one interface, one MAC, one
+# reservation, one node-ip. Set to true in host_vars for a laptop that lives
+# on Wi-Fi (Pandora, the bedroom TV kiosk).
+# Even when false, Wi-Fi stays on until a wired link carries the default route,
+# so a laptop that's still on Wi-Fi doesn't drop off the network mid-run.
+laptop_wifi_enabled: false

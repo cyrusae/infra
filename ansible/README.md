@@ -31,10 +31,9 @@ ansible/
 ├── site-k3s.yml                      # Layer 2: K3s bootstrap (run second)
 │
 ├── inventory/
-│   ├── hosts.ini                     # node groups: desktops, laptops, k3s_servers
+│   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes
 │   └── host_vars/
 │       ├── babbage.yml               # isolcpus, node_ip, tailscale_hostname, tailscale_exit_node
-│       ├── epimetheus.yml            # node_ip, tailscale_hostname
 │       └── kabandha.yml              # node_ip, tailscale_hostname
 │
 ├── group_vars/
@@ -47,8 +46,13 @@ ansible/
     │   ├── tasks/main.yml            # packages, rust, cargo tools, dotfiles, NVIDIA toolkit, chrony
     │   └── handlers/main.yml
     │
+    ├── network/
+    │   ├── tasks/main.yml            # DHCP client ID = MAC, fixed MAC (optional), public DNS, resolv.conf -> stub
+    │   ├── tasks/{networkmanager,networkd,dns}.yml
+    │   └── templates/                # NM conf.d defaults, netplan drop-in, resolved drop-in
+    │
     ├── laptop/
-    │   ├── tasks/main.yml            # power management: mask sleep, logind.conf, consoleblank
+    │   ├── tasks/main.yml            # power management: mask sleep, logind.conf, consoleblank; Wi-Fi off once wired
     │   └── handlers/main.yml
     │
     ├── desktop/

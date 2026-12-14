@@ -1,0 +1,4 @@
+# {{ ansible_managed }}
+# roles/network: last-resort resolvers for systemd-resolved.
+[Resolve]
+FallbackDNS={{ network_fallback_dns | join(' ') }}

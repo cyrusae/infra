@@ -1,0 +1,50 @@
+---
+# roles/network/tasks/main.yml
+# Applied to every node. Makes a node's network identity a property of the
+# node, not of whatever NIC or install it currently has:
+#
+#   - DHCP client ID = MAC, so a reinstall doesn't get a second lease
+#     (Aida's .31 vs .34, Dec 2026).
+#   - Optional fixed MAC on the wired NIC, so the Eero reservation follows
+#     the node when a USB adapter is swapped.
+#   - DNS: ignore the resolvers DHCP hands out (the Eeros give out the
+#     in-cluster Pi-hole first) and use public ones, so neither the node nor
+#     CoreDNS depends on a pod running in the cluster.
+#   - /etc/resolv.conf -> systemd-resolved stub, with FallbackDNS set.
+#
+# This role never restarts a network connection: losing the link mid-run
+# would cut Ansible off. Changes take effect at the next reconnect or reboot,
+# and the role prints what to run at the keyboard.
+#
+# Wi-Fi on/off for laptops lives in roles/laptop (laptop_wifi_enabled).
+
+- name: Check that a fixed MAC is locally administered
+  ansible.builtin.assert:
+    that:
+      - network_ethernet_mac is match('^[0-9a-f][26ae](:[0-9a-f]{2}){5}$')
+    fail_msg: >-
+      network_ethernet_mac ({{ network_ethernet_mac }}) must be lower-case and
+      locally administered: the first byte ends in 2, 6, a or e (e.g. 02:...).
+  when: network_ethernet_mac | length > 0
+
+- name: Gather service facts (is NetworkManager running?)
+  ansible.builtin.service_facts:
+
+- name: Pick the network backend
+  ansible.builtin.set_fact:
+    network_backend_effective: >-
+      {{ network_backend if network_backend != 'auto'
+         else ('NetworkManager'
+               if ansible_facts.services['NetworkManager.service'].state | default('') == 'running'
+               else 'networkd') }}
+
+- name: NetworkManager nodes
+  ansible.builtin.include_tasks: networkmanager.yml
+  when: network_backend_effective == 'NetworkManager'
+
+- name: Netplan + networkd nodes
+  ansible.builtin.include_tasks: networkd.yml
+  when: network_backend_effective == 'networkd'
+
+- name: DNS (systemd-resolved and /etc/resolv.conf)
+  ansible.builtin.include_tasks: dns.yml

@@ -19,7 +19,7 @@
 #   - Spotting drive layout before Option B storage discovery runs
 
 - name: Hardware reconnaissance -- all nodes
-  hosts: k3s_servers
+  hosts: homelab_nodes
   gather_facts: true
 
   tasks:
