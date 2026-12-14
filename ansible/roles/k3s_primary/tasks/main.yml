@@ -24,19 +24,31 @@
     mode: "0644"
   become: true
 
-- name: Check if K3s is already installed
-  ansible.builtin.stat:
-    path: /usr/local/bin/k3s
-  register: k3s_primary_k3s_binary
+- name: Read installed K3s version (if any)
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_primary_installed
+  changed_when: false
+  failed_when: false
 
-- name: Install K3s (primary control plane with cluster-init)
+- name: Show installed vs pinned K3s version
+  ansible.builtin.debug:
+    msg: "Installed: {{ k3s_primary_installed.stdout_lines | first | default('none') }} / pinned: {{ k3s_version }}"
+
+# Fresh installs always use the pinned version. An existing install is only
+# upgraded when k3s_allow_upgrade=true (pass -e k3s_allow_upgrade=true), and
+# only after `sudo k3s etcd-snapshot save`. Step one minor at a time.
+- name: Install or upgrade K3s (primary control plane, pinned version)
   ansible.builtin.shell:
     cmd: |
       set -o pipefail
       curl -sfL https://get.k3s.io | sh -s - server
     executable: /bin/bash
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
   become: true
-  when: not k3s_primary_k3s_binary.stat.exists
+  when: >-
+    k3s_primary_installed.rc != 0
+    or (k3s_allow_upgrade | bool and k3s_version not in k3s_primary_installed.stdout)
   changed_when: true
   # cluster-init and other options come from config.yaml, not CLI flags.
   # This avoids the flag-quoting issues that caused the TLS-SAN cascade in session 8/9.
@@ -86,13 +98,13 @@
   when: "'Unknown flag' in k3s_primary_k3s_journal.stdout"
 
 - name: Verify TLS-SAN includes Tailscale hostname
-  ansible.builtin.shell: 
+  ansible.builtin.shell:
     cmd: |
-      set -o pipefail \
+      set -o pipefail
       openssl x509 \
-      -in /var/lib/rancher/k3s/server/tls/serving-kubelet.crt \
-      -text -noout \
-      grep -A10 "Subject Alternative Name"
+        -in /var/lib/rancher/k3s/server/tls/serving-kube-apiserver.crt \
+        -text -noout \
+        | grep -A10 "Subject Alternative Name"
     executable: /bin/bash
   become: true
   register: k3s_primary_san_check
@@ -106,13 +118,13 @@
   ansible.builtin.shell:
     cmd: |
       cd /tmp
-      curl -L https://github.com/etcd-io/etcd/releases/download/v3.6.6/etcd-v3.6.6-linux-amd64.tar.gz \
-        -o etcd-v3.6.6-linux-amd64.tar.gz
-      tar xzf etcd-v3.6.6-linux-amd64.tar.gz
-      cp etcd-v3.6.6-linux-amd64/etcdctl /usr/local/bin/
-      chmod +x /usr/local/bin/etcdctl
-      rm -rf etcd-v3.6.6-linux-amd64*
-    creates: /usr/local/bin/etcdctl
+      curl -fL https://github.com/etcd-io/etcd/releases/download/{{ etcdctl_version }}/etcd-{{ etcdctl_version }}-linux-amd64.tar.gz \
+        -o etcd-{{ etcdctl_version }}-linux-amd64.tar.gz
+      tar xzf etcd-{{ etcdctl_version }}-linux-amd64.tar.gz
+      cp etcd-{{ etcdctl_version }}-linux-amd64/etcdctl /usr/local/bin/etcdctl-{{ etcdctl_version }}
+      ln -sf /usr/local/bin/etcdctl-{{ etcdctl_version }} /usr/local/bin/etcdctl
+      rm -rf etcd-{{ etcdctl_version }}-linux-amd64*
+    creates: /usr/local/bin/etcdctl-{{ etcdctl_version }}
   become: true
   # etcdctl version should match K3s's bundled etcd version.
   # If K3s is upgraded, check release notes for bundled etcd version and update here.

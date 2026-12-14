@@ -24,7 +24,18 @@ tailscale_exit_node: false          # overridden to true in host_vars/babbage.ym
 
 # K3s
 k3s_primary_host: babbage       # hostname of the --cluster-init node
-k3s_primary_ip: 192.168.4.82    # local IP of the primary (used by secondaries to join)
+k3s_primary_ip: 192.168.4.82    # local IP of the primary (used by agents to join)
+
+# Pinned k3s version. Every node runs this version (agents may be older, never newer).
+# Upgrade path (Dec 2026): v1.35.11+k3s1 -> v1.36.7+k3s1, one minor at a time,
+# `sudo k3s etcd-snapshot save` before each step, then run with -e k3s_allow_upgrade=true.
+# Hold at 1.36 until cert-manager supports 1.37.
+k3s_version: "v1.35.11+k3s1"
+k3s_allow_upgrade: false
+etcdctl_version: "v3.6.14"   # matches the etcd bundled in k3s 1.35.11 and 1.36.7
+
+# OS patching (common role). Upgrades packages; never reboots on its own.
+common_apt_upgrade: true
 
 # Postgres (for Terraform)
 postgres_state_password: "{{ vault_postgres_state_password }}"

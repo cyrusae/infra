@@ -28,6 +28,28 @@
     cache_valid_time: 3600
   become: true
 
+# Patch the OS. Nodes sat offline for months; the role used to install
+# packages but never upgrade them. Does not reboot -- see the check below.
+- name: Upgrade all packages (dist-upgrade)
+  ansible.builtin.apt:
+    upgrade: dist
+    autoremove: true
+  become: true
+  when: common_apt_upgrade | default(true) | bool
+  tags: [packages, upgrade]
+
+- name: Check whether a reboot is needed
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: common_reboot_required
+  tags: [packages, upgrade]
+
+- name: Warn if a reboot is needed
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} needs a reboot to finish patching (kernel or libc). Reboot it before k3s rejoins."
+  when: common_reboot_required.stat.exists
+  tags: [packages, upgrade]
+
 - name: Install apt packages
   ansible.builtin.apt:
     name:
@@ -43,6 +65,9 @@
 
       # Remote access
       - mosh
+
+      # Security patches between Ansible runs (security pocket only by default)
+      - unattended-upgrades
 
       # Modern CLI replacements
       - ripgrep          # rg -- fast grep

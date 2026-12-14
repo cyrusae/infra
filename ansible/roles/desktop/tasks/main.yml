@@ -8,6 +8,23 @@
 # Turing and any future desktop nodes will get this role without
 # inheriting Babbage's hardware defect workaround.
 
+# NVIDIA driver. Needed on Turing; Babbage should already have one.
+# Secure Boot must be off (or a MOK enrolled) or the module won't load.
+- name: Check for a working NVIDIA driver
+  ansible.builtin.command: nvidia-smi
+  register: desktop_nvidia_smi
+  changed_when: false
+  failed_when: false
+
+- name: Install the recommended NVIDIA driver
+  ansible.builtin.command: ubuntu-drivers install
+  become: true
+  when:
+    - desktop_nvidia_smi.rc != 0
+    - desktop_install_nvidia_driver | default(true) | bool
+  changed_when: true
+  # Reboot afterwards, then re-run this role so nvidia-ctk can configure containerd.
+
 - name: Check if NVIDIA runtime is already configured in containerd
   ansible.builtin.command:
     cmd: grep -q 'io.containerd.grpc.v1.cri.*runtimes.*nvidia' /etc/containerd/config.toml

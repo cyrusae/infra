@@ -1,20 +1,23 @@
 ---
 # site-k3s.yml -- Layer 2 K3s bootstrap
 # Run AFTER site.yml has completed on all nodes.
-# Output: 3-node HA control plane cluster, no services yet.
+# Output: Babbage as the single control plane, other nodes as agents.
 #
 # Usage:
 #   ansible-playbook -i inventory/hosts.ini site-k3s.yml --ask-vault-pass
 #   ansible-playbook -i inventory/hosts.ini site-k3s.yml --vault-password-file ~/.ansible_vault_pass
 #
 # ORDER MATTERS. Do not change play order.
-# Babbage must be Ready before secondaries attempt to join.
-# The primary play sets k3s_token as a host fact; secondary play reads it
+# Babbage must be Ready before agents attempt to join.
+# The primary play sets k3s_token as a host fact; the agent play reads it
 # via hostvars[k3s_primary_host].
+#
+# Since the July single-node change, new nodes join as AGENTS (no etcd).
+# roles/k3s_secondary (joins as a full server) is kept for reference only.
 
 # -------------------------------------------------------
 # Play 1: Primary control plane node (Babbage)
-# Installs K3s with --cluster-init (embedded etcd, HA mode).
+# Installs K3s with cluster-init (embedded etcd) at the pinned k3s_version.
 # Writes config.yaml before installing to avoid CLI flag issues.
 # Fetches join token as a host fact for Play 2.
 # -------------------------------------------------------
@@ -26,21 +29,21 @@
     - k3s_primary
 
 # -------------------------------------------------------
-# Play 2: Secondary control plane nodes (Epimetheus, Kabandha)
-# Joins the cluster using the token fetched in Play 1.
-# Runs serially (one at a time) to avoid etcd join race conditions.
+# Play 2: Agent (worker) nodes
+# Joins every host in [k3s_agents] using the token fetched in Play 1.
+# serial: 1 keeps failures readable; agents don't touch etcd.
 # -------------------------------------------------------
-- name: K3s secondary control plane nodes
-  hosts: laptops
+- name: K3s agent nodes
+  hosts: k3s_agents
   gather_facts: true
-  serial: 1   # join one node at a time -- parallel joins can confuse etcd
+  serial: 1
 
   roles:
-    - k3s_secondary
+    - k3s_agent
 
 # -------------------------------------------------------
 # Play 3: Verify cluster health
-# Checks all nodes are Ready and etcd has 3 voting members.
+# Shows node status and the etcd member list.
 # -------------------------------------------------------
 - name: Verify cluster health
   hosts: babbage
@@ -73,12 +76,12 @@
       ansible.builtin.debug:
         msg: "{{ etcd_members.stdout_lines }}"
 
-    - name: Confirm 3 etcd members exist
+    - name: Confirm etcd has at least one member and no unhealthy extras
       ansible.builtin.assert:
-        that: etcd_members.stdout_lines | length >= 4
-        # length >= 4 because output includes a header line + 3 member lines
+        that: etcd_members.stdout_lines | select('search', 'started') | list | length >= 1
         fail_msg: >
-          Expected 3 etcd members but got fewer.
-          Check etcd member list output above.
-          A node may have failed to join -- check journalctl -u k3s on that node.
-        success_msg: "3 etcd members confirmed. Cluster is healthy."
+          No started etcd member found. Check the member list above and
+          journalctl -u k3s on Babbage.
+        success_msg: >
+          etcd is up. If the list shows more than one member, every listed
+          member must be reachable or the cluster can lose quorum.

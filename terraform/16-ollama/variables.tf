@@ -28,7 +28,7 @@ variable "hostname" {
 variable "expose_ingress" {
   description = "Whether to create a Traefik Ingress for the Ollama API. Internal cluster access via ClusterIP service always works regardless. Enable the Ingress to use the Letta ADE (agent development environment) from outside the cluster."
   type        = bool
-  default     = true
+  default     = false  # Ollama API has no auth; keep it off the network unless BasicAuth is in front
 }
 
 variable "cert_issuer" {
@@ -58,5 +58,5 @@ variable "model_storage_size" {
 variable "ollama_image" {
   description = "Ollama Docker image tag."
   type        = string
-  default     = "ollama/ollama:latest"
+  default     = "ollama/ollama:0.40.21"
 }

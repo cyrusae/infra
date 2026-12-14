@@ -69,7 +69,7 @@
             ansible_devices
             | dict2items
             | selectattr('value.removable', 'equalto', '0')
-            | rejectattr('key', 'equalto', os_device)
+            | rejectattr('key', 'equalto', storage_os_device)
             | rejectattr('key', 'search', '^loop')
             | rejectattr('key', 'search', '^sr')
             | sort(attribute='value.sectors', reverse=True)
@@ -86,7 +86,7 @@
       ansible.builtin.fail:
         msg: >-
           Storage device discovery returned '{{ storage_device }}', which matches
-          the OS device '{{ os_device }}'. Aborting to prevent data loss.
+          the OS device '{{ storage_os_device }}'. Aborting to prevent data loss.
           Check ansible_devices output and set storage_device manually if needed.
       when: storage_device == storage_os_device or storage_device | length == 0
 
