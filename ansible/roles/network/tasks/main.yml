@@ -7,14 +7,19 @@
 #     (Aida's .31 vs .34, Dec 2026).
 #   - Optional fixed MAC on the wired NIC, so the Eero reservation follows
 #     the node when a USB adapter is swapped.
-#   - DNS: ignore the resolvers DHCP hands out (the Eeros give out the
-#     in-cluster Pi-hole first) and use public ones, so neither the node nor
-#     CoreDNS depends on a pod running in the cluster.
+#   - DNS, set once per machine: systemd-resolved gets public servers for
+#     every lookup (DNS=, Domains=~.), and nothing the network hands out
+#     (DHCP, router advertisements; the Eeros give out the in-cluster Pi-hole)
+#     reaches it. NetworkManager nodes: dns=none and systemd-resolved=false.
+#     networkd nodes: netplan use-dns: false. So neither the node nor CoreDNS
+#     depends on a pod running in the cluster. The rest of the house still
+#     uses Pi-hole through the Eero.
 #   - /etc/resolv.conf -> systemd-resolved stub, with FallbackDNS set.
 #
 # This role never restarts a network connection: losing the link mid-run
-# would cut Ansible off. Changes take effect at the next reconnect or reboot,
-# and the role prints what to run at the keyboard.
+# would cut Ansible off. DNS changes apply during the run; lease identity and
+# MAC changes take effect at the next reconnect or reboot, and the role prints
+# what to run at the keyboard.
 #
 # Wi-Fi on/off for laptops lives in roles/laptop (laptop_wifi_enabled).
 

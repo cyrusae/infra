@@ -1,6 +1,7 @@
 ---
 # roles/tailscale/tasks/main.yml
-# Installs Tailscale and brings the node up with subnet route advertisement.
+# Installs Tailscale and brings the node up with subnet route advertisement,
+# with Tailscale DNS off (cluster nodes never use the tailnet's Pi-holes).
 # Babbage additionally advertises as an exit node (tailscale_exit_node: true in host_vars).
 #
 # IMPORTANT -- manual step required after first run:
@@ -49,12 +50,14 @@
   ansible.builtin.command: tailscale status --json
   register: tailscale_status
   changed_when: false
+  failed_when: false
+  check_mode: false
   become: true
 
 - name: Parse tailscale connection status
   ansible.builtin.set_fact:
     tailscale_connected: "{{ (tailscale_status.stdout | from_json).BackendState == 'Running' }}"
-  when: tailscale_status.stdout | length > 0
+  when: tailscale_status.stdout | default('') | length > 0
 
 # Build the tailscale up flags dynamically based on host role.
 # All nodes: advertise subnet routes.
@@ -79,9 +82,9 @@
   changed_when: true
   when:
     - not ansible_check_mode
-    - not tailscale_connected
+    - not (tailscale_connected | default(false) | bool)
     - tailscale_exit_node | default(false)
-  # --accept-dns=false: we run our own Pi-hole; don't let Tailscale override DNS
+  # --accept-dns=false: see "Keep Tailscale DNS off" below.
 
 - name: Bring up Tailscale (subnet routes only)
   ansible.builtin.command: >
@@ -94,5 +97,27 @@
   changed_when: true
   when:
     - not ansible_check_mode
-    - not tailscale_connected
+    - not (tailscale_connected | default(false) | bool)
     - not (tailscale_exit_node | default(false))
+
+# Cluster nodes never take the tailnet's DNS. The tailnet hands out the
+# Pi-holes, which run in this cluster, so a node using them would need its own
+# pods to resolve names at boot. No node needs .ts.net names either: k3s runs
+# on LAN addresses. Phones and laptops on the tailnet keep using the Pi-holes.
+# `tailscale up` above only runs on first join, so set it here for nodes that
+# joined earlier with DNS on.
+- name: Read Tailscale preferences
+  ansible.builtin.command: tailscale debug prefs
+  register: tailscale_prefs
+  changed_when: false
+  check_mode: false
+  become: true
+  when: tailscale_connected | default(false) | bool
+
+- name: Keep Tailscale DNS off on cluster nodes
+  ansible.builtin.command: tailscale set --accept-dns=false
+  become: true
+  changed_when: true
+  when:
+    - tailscale_connected | default(false) | bool
+    - (tailscale_prefs.stdout | from_json).CorpDNS | default(false)
