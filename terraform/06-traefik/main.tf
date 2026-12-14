@@ -32,9 +32,19 @@ resource "helm_release" "traefik" {
   },
 
   # Use MetalLB LoadBalancer, not K3s hostNetwork/svclb.
+  # Chart 40 moved this under service.spec (40-42 ignore the old key);
+  # chart 43's values schema rejects service.type outright.
   {
-    name  = "service.type"
+    name  = "service.spec.type"
     value = "LoadBalancer"
+  },
+
+  # Drop request headers whose names alias another header once a PHP/CGI
+  # backend turns them into variables (X_Auth_User vs X-Auth-User).
+  # Nextcloud is PHP. Applies to every entry point without its own setting.
+  {
+    name  = "global.aliasHeadersStrategy"
+    value = "delete"
   },
 
   # Enable the dashboard (accessible via IngressRoute, not exposed publicly).
