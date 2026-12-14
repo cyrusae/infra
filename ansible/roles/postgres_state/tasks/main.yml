@@ -23,14 +23,35 @@
     filename: pgdg
   become: true
 
-- name: Install PostgreSQL
+# Install one major version by name. The unversioned postgresql and
+# postgresql-contrib packages from PGDG always follow the newest major, so an
+# apt upgrade would pull in a new major (and an empty cluster) by itself.
+# Contrib modules ship inside postgresql-NN since Postgres 10.
+# To move to a new major: upgrade the cluster by hand (pg_upgradecluster),
+# then change postgres_state_pg_version.
+- name: Install PostgreSQL {{ postgres_state_pg_version }}
+  ansible.builtin.apt:
+    name:
+      - "postgresql-{{ postgres_state_pg_version }}"
+      - python3-psycopg2   # required by ansible community.postgresql collection
+    state: present
+    update_cache: true
+  become: true
+
+- name: Mark PostgreSQL {{ postgres_state_pg_version }} as manually installed
+  ansible.builtin.command: apt-mark manual postgresql-{{ postgres_state_pg_version }}
+  register: postgres_state_mark
+  changed_when: "'set to manually installed' in postgres_state_mark.stdout
+    and 'already' not in postgres_state_mark.stdout"
+  become: true
+
+- name: Remove the unversioned PostgreSQL packages that follow the newest major
   ansible.builtin.apt:
     name:
       - postgresql
       - postgresql-contrib
-      - python3-psycopg2   # required by ansible community.postgresql collection
-    state: present
-    update_cache: true
+    state: absent
+    autoremove: false
   become: true
 
 - name: Ensure PostgreSQL is enabled and started
