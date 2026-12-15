@@ -1,0 +1,81 @@
+---
+# Read-only identity for the Kubernetes MCP server.
+#
+# This ClusterRole is the real lock. The server's own read_only and
+# denied_resources settings are a second, best-effort layer (its docs say
+# so). Rules here are get/list/watch only, and leave out on purpose:
+#   - secrets, configmaps         (credentials and config live there)
+#   - pods/exec, pods/attach, pods/portforward, nodes/proxy
+#   - serviceaccounts/token       (minting tokens is a write in disguise)
+#   - every create/update/patch/delete verb
+# Pod logs (pods/log) are in, by Cyrus's call on Dec 15.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-mcp
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: claude-readonly
+rules:
+  - apiGroups: [""]
+    resources:
+      - pods
+      - pods/log
+      - nodes
+      - events
+      - services
+      - endpoints
+      - namespaces
+      - persistentvolumeclaims
+      - persistentvolumes
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods, nodes]
+    verbs: [get, list]
+  # Flux: Kustomizations, HelmReleases, GitRepositories and friends.
+  # None of these kinds hold secret values themselves; they only name Secrets.
+  - apiGroups:
+      - kustomize.toolkit.fluxcd.io
+      - helm.toolkit.fluxcd.io
+      - source.toolkit.fluxcd.io
+    resources: ["*"]
+    verbs: [get, list, watch]
+  - apiGroups: [cert-manager.io]
+    resources: [certificates, certificaterequests, clusterissuers, issuers]
+    verbs: [get, list, watch]
+  - apiGroups: [longhorn.io]
+    resources: [volumes, replicas, nodes, engines]
+    verbs: [get, list, watch]
+  - apiGroups: [monitoring.coreos.com]
+    resources: [prometheusrules, servicemonitors, podmonitors]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: claude-readonly-k8s-mcp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: claude-readonly
+subjects:
+  - kind: ServiceAccount
+    name: k8s-mcp
+    namespace: claude-mcp

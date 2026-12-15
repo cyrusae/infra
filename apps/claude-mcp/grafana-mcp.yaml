@@ -1,0 +1,103 @@
+---
+# Grafana MCP server. Read-only twice over: --disable-write removes every
+# write tool, and the Grafana service account behind GRAFANA_SERVICE_ACCOUNT_TOKEN
+# has the Viewer role, so Grafana itself refuses writes.
+#
+# Needs the Secret grafana-mcp-credentials (keys grafana-token, server-token).
+# It isn't in this PR; see README.md for how to create and seal it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: grafana-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: grafana-mcp
+    spec:
+      # Talks to Grafana over HTTP; never needs the Kubernetes API.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: grafana-mcp
+          image: docker.io/grafana/mcp-grafana:2.7.0
+          imagePullPolicy: IfNotPresent
+          # The image's ENTRYPOINT hardcodes --transport sse, so replace it
+          # outright instead of appending args.
+          command: [/app/mcp-grafana]
+          args:
+            - --transport=streamable-http
+            - --address=0.0.0.0:8000
+            # Host check against DNS rebinding. Traefik keeps the client's
+            # Host header, so this is the public hostname.
+            - --allowed-hosts=mcp-grafana.dawnfire.casa
+            # Probes on a side listener that skips the Host check.
+            - --healthz-address=:8081
+            - --disable-write
+          env:
+            - name: GRAFANA_URL
+              value: http://kube-prometheus-stack-grafana.monitoring.svc.cluster.local
+            - name: GRAFANA_SERVICE_ACCOUNT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-mcp-credentials
+                  key: grafana-token
+            # Callers must send Authorization: Bearer <this>. The Cloudflare
+            # portal does that (upstream auth type "bearer").
+            - name: MCP_GRAFANA_SERVER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-mcp-credentials
+                  key: server-token
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-mcp
+spec:
+  selector:
+    app.kubernetes.io/component: grafana-mcp
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP

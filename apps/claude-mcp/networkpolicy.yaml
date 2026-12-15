@@ -1,0 +1,20 @@
+---
+# Only Traefik may open a connection to these pods. Without this, any pod in
+# the cluster could call the MCP endpoints directly and skip the auth that
+# sits in front of them. k3s enforces NetworkPolicy out of the box.
+# Kubelet probes come from the node, which NetworkPolicy doesn't block.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-traefik-only
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
