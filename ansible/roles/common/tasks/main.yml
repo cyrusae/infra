@@ -251,7 +251,7 @@
   become: true
 
 # -------------------------------------------------------
-# Rust toolchain (cargo used for eza, zoxide, lf)
+# Rust toolchain (cargo used for eza, zoxide, lf, zellij, yame)
 # -------------------------------------------------------
 
 - name: Check if cargo is already installed
@@ -277,6 +277,18 @@
     - zoxide
     - lf
     - zellij
+
+# yame (terminal Markdown editor, preferred over nano) gets its own task with
+# no `creates:`, so each run picks up new releases from crates.io. cargo skips
+# the build when the installed version is already the newest.
+# Needs Rust 1.85+ (edition 2024).
+- name: Install or update yame
+  ansible.builtin.command:
+    cmd: "{{ ansible_facts['env']['HOME'] }}/.cargo/bin/cargo install --locked yame"
+  register: common_yame_install
+  changed_when: >-
+    'Installed package' in common_yame_install.stderr
+    or 'Replaced package' in common_yame_install.stderr
 
 # -------------------------------------------------------
 # Install scripts: starship and uv
