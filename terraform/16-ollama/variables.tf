@@ -58,5 +58,6 @@ variable "model_storage_size" {
 variable "ollama_image" {
   description = "Ollama Docker image tag."
   type        = string
+  # renovate: datasource=docker depName=ollama/ollama
   default     = "ollama/ollama:0.40.21"
 }

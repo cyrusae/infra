@@ -13,6 +13,7 @@ variable "kubeconfig_context" {
 variable "chart_version" {
   description = "MetalLB Helm chart version."
   type        = string
+  # renovate: datasource=helm depName=metallb registryUrl=https://metallb.github.io/metallb
   default     = "0.15.3"
 }
 

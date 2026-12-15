@@ -13,6 +13,7 @@ variable "kubeconfig_context" {
 variable "chart_version" {
   description = "kube-prometheus-stack Helm chart version."
   type        = string
+  # renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
   default     = "82.0.2"
 }
 

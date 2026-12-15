@@ -13,12 +13,14 @@ variable "kubeconfig_context" {
 variable "chart_version" {
   description = "Loki Helm chart version (grafana/loki). NOTE: Loki OSS chart is migrating to grafana-community/helm-charts as of March 16, 2026 — pin this and check for repo changes."
   type        = string
+  # renovate: datasource=helm depName=loki registryUrl=https://grafana-community.github.io/helm-charts
   default     = "9.3.3"
 }
 
 variable "alloy_chart_version" {
   description = "Grafana Alloy Helm chart version (grafana/alloy). Alloy replaces Promtail (EOL March 2026)."
   type        = string
+  # renovate: datasource=helm depName=alloy registryUrl=https://grafana.github.io/helm-charts
   default     = "1.6.2"
 }
 

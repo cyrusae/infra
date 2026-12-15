@@ -15,6 +15,7 @@ variable "chart_version" {
   # chart's CRDs before every major bump (see terraform/UPGRADES.md).
   description = "Traefik Helm chart version."
   type        = string
+  # renovate: datasource=helm depName=traefik registryUrl=https://traefik.github.io/charts
   default     = "43.3.0"
 }
 

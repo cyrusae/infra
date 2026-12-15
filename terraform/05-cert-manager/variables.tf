@@ -16,6 +16,7 @@ variable "chart_version" {
   # (see terraform/UPGRADES.md). v1.19 went end of life Jul 8, 2026.
   description = "cert-manager Helm chart version."
   type        = string
+  # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
   default     = "v1.21.3"
 }
 

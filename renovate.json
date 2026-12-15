@@ -1,0 +1,195 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Weekly dependency PRs for cyrusae/infra. Nothing automerges. Upgrade-order rules live in ansible/group_vars/all/main.yml (above k3s_version) and terraform/UPGRADES.md.",
+  "extends": [
+    "config:recommended"
+  ],
+  "timezone": "America/Los_Angeles",
+  "schedule": [
+    "before 9am on monday"
+  ],
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "labels": [
+    "dependencies"
+  ],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 10,
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "separateMultipleMinor": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": [
+      "security"
+    ],
+    "schedule": [
+      "at any time"
+    ],
+    "minimumReleaseAge": null
+  },
+  "osvVulnerabilityAlerts": true,
+  "flux": {
+    "managerFilePatterns": [
+      "/(^|/)gotk-components\\.ya?ml$/",
+      "/(^|/)(clusters|infrastructure|apps)/.+\\.ya?ml$/"
+    ]
+  },
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/(^|/)apps/.+\\.ya?ml$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Terraform values marked with a '# renovate:' comment on the line above (helm_release chart versions live in variables.tf defaults, which the terraform manager can't follow).",
+      "managerFilePatterns": [
+        "/(^|/)terraform/.+\\.tf$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+registryUrl=(?<registryUrl>\\S+))?\\s*\\n\\s*(?:default|version)\\s*=\\s*\"(?:[^\":]+:)?(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Hand-pinned binaries in Ansible group_vars, matched by variable name.",
+      "managerFilePatterns": [
+        "/(^|/)ansible/group_vars/all/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "\\nk3s_version:\\s*\"(?<currentValue>v[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "k3s-io/k3s"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)ansible/group_vars/all/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "\\netcdctl_version:\\s*\"(?<currentValue>v[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "etcd-io/etcd"
+    },
+    {
+      "customType": "regex",
+      "description": "flux_version (Flux CLI). Moves with the controllers in gotk-components.yaml.",
+      "managerFilePatterns": [
+        "/(^|/)ansible/group_vars/all/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "\\nflux_version:\\s*\"(?<currentValue>v[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "fluxcd/flux2"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "One PR a week for every patch bump, except the ones below that get their own PR.",
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "matchPackageNames": [
+        "!k3s-io/k3s",
+        "!etcd-io/etcd",
+        "!fluxcd/flux2",
+        "!sealed-secrets",
+        "!bitnami-labs/sealed-secrets"
+      ],
+      "groupName": "patch updates"
+    },
+    {
+      "description": "k3s tags look like v1.36.7+k3s1.",
+      "matchPackageNames": [
+        "k3s-io/k3s"
+      ],
+      "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?<compatibility>\\+k3s)(?<build>\\d+)$",
+      "labels": [
+        "dependencies",
+        "k3s"
+      ]
+    },
+    {
+      "description": "k3s minor bumps: one minor at a time, and only after the cert-manager, Flux and etcdctl gates.",
+      "matchPackageNames": [
+        "k3s-io/k3s"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "labels": [
+        "dependencies",
+        "k3s",
+        "upgrade-order"
+      ],
+      "prBodyNotes": [
+        "⚠️ **Upgrade order.** k3s moves one minor at a time, Babbage first, and some minors need cert-manager, Flux and `etcdctl_version` bumped first. Read the comment above `k3s_version` in `ansible/group_vars/all/main.yml` before merging, then run `site-k3s.yml --limit babbage -e k3s_allow_upgrade=true`."
+      ]
+    },
+    {
+      "description": "etcdctl must match the etcd bundled in k3s_version, not the newest etcd. Listed on the dashboard; a PR opens only if ticked there.",
+      "matchPackageNames": [
+        "etcd-io/etcd"
+      ],
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": [
+        "⚠️ `etcdctl_version` should match the etcd bundled in `k3s_version` (see the comment above it). Merge this only alongside the k3s bump that ships this etcd."
+      ]
+    },
+    {
+      "description": "Flux CLI pin and controllers (gotk-components.yaml) move together in one PR.",
+      "matchPackageNames": [
+        "fluxcd/flux2"
+      ],
+      "groupName": "flux"
+    },
+    {
+      "description": "Charts with one-minor-at-a-time or k3s-gate rules.",
+      "matchPackageNames": [
+        "cert-manager",
+        "longhorn",
+        "fluxcd/flux2"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "labels": [
+        "dependencies",
+        "upgrade-order"
+      ],
+      "prBodyNotes": [
+        "⚠️ **Upgrade order.** This chart has ordering rules (one minor at a time, and/or a k3s gate). Check `terraform/UPGRADES.md`, the comment on the version in this PR's diff, and the k3s notes in `ansible/group_vars/all/main.yml` before applying."
+      ]
+    },
+    {
+      "description": "Traefik majors need the chart's CRDs applied first.",
+      "matchPackageNames": [
+        "traefik"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "labels": [
+        "dependencies",
+        "upgrade-order"
+      ],
+      "prBodyNotes": [
+        "⚠️ Helm doesn't upgrade CRDs: apply the new chart's CRDs before this major (see `terraform/UPGRADES.md`)."
+      ]
+    },
+    {
+      "description": "The sealed-secrets chart is pinned in Terraform and in the (suspended) Flux HelmRelease; keep them in one PR.",
+      "matchPackageNames": [
+        "sealed-secrets"
+      ],
+      "groupName": "sealed-secrets"
+    }
+  ]
+}
