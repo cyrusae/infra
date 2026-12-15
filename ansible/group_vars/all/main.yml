@@ -37,7 +37,7 @@ k3s_primary_ip: 192.168.4.82    # local IP of the primary (used by agents to joi
 #   Before 1.36: cert-manager 1.21.x (1.19 and 1.20 stop at Kubernetes 1.35).
 #   Before 1.37: cert-manager 1.22 (unreleased as of Dec 14; 1.21 stops at 1.36),
 #     Flux 2.10.x (2.9 stops at 1.36), and etcdctl_version v3.7.1 (k3s 1.37 bundles etcd 3.7.1).
-k3s_version: "v1.35.11+k3s1"
+k3s_version: "v1.36.7+k3s1"
 k3s_allow_upgrade: false
 k3s_upgrade_snapshot: true                    # set false only if you took and copied a snapshot yourself
 k3s_upgrade_snapshot_dest: "~/k3s-snapshots"  # on the machine running Ansible (Astraeus)
