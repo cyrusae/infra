@@ -1,0 +1,25 @@
+---
+# k3s's Corefile imports every key ending in .server from this ConfigMap as
+# its own server block (keys ending in .override go inside the main block).
+# CoreDNS's reload plugin picks up changes within a couple of minutes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  # Pods resolve *.dawnfire.casa the same way LAN and tailnet clients do:
+  # through Pi-hole, which answers with Traefik's LoadBalancer IP.
+  #
+  # Why: nodes (and so CoreDNS's default upstream) use 1.1.1.1, which doesn't
+  # know these names. The BuildKit pod pushes to registry.dawnfire.casa and
+  # needs to find it.
+  #
+  # Side effect: if Pi-hole is down, pods can't resolve *.dawnfire.casa.
+  # Everything else still goes to 1.1.1.1 as before.
+  dawnfire.server: |
+    dawnfire.casa:53 {
+        errors
+        cache 30
+        forward . 192.168.4.241
+    }

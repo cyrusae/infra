@@ -1,0 +1,10 @@
+# buildkitd config. Reference: github.com/moby/buildkit/blob/master/docs/buildkitd.toml.md
+
+[worker.oci]
+  # Keep the layer cache from filling the PVC. Percentages are of the cache
+  # volume (30Gi), so GC starts above ~21Gi and keeps at least ~9Gi.
+  gc = true
+  reservedSpace = "30%"
+  maxUsedSpace = "70%"
+  # Babbage has 6 usable cores and runs everything else too.
+  max-parallelism = 3

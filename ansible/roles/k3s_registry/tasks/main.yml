@@ -1,0 +1,40 @@
+---
+# roles/k3s_registry/tasks/main.yml
+# Lets k3s pull from the in-cluster registry (terraform/11-registry).
+#
+# Two problems it solves:
+#   1. Nodes resolve with 1.1.1.1 (network_nameservers), which doesn't know
+#      registry.dawnfire.casa. containerd uses the node's resolver, not
+#      CoreDNS, so the coredns-custom fix doesn't help here. A hosts entry
+#      points the name at Traefik's LoadBalancer IP, same as Pi-hole does.
+#   2. The registry needs a login. k3s reads it from registries.yaml.
+#
+# k3s only reads registries.yaml at startup, so a change restarts k3s
+# (k3s-agent on agents). Running pods keep running; on single-server Babbage
+# the API is unavailable for the few seconds the restart takes.
+
+- name: Point the registry hostname at Traefik
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '\s{{ k3s_registry_host | regex_escape }}$'
+    line: "{{ k3s_registry_ip }} {{ k3s_registry_host }}"
+    state: present
+  become: true
+
+- name: Warn if no registry password is set
+  ansible.builtin.debug:
+    msg: >-
+      vault_registry_password isn't set in group_vars/all/vault.yml, so
+      registries.yaml is written without a login. Pulls will fail once
+      registry auth is on (terraform/11-registry).
+  when: k3s_registry_password | length == 0
+
+- name: Write registries.yaml
+  ansible.builtin.template:
+    src: registries.yaml.j2
+    dest: /etc/rancher/k3s/registries.yaml
+    owner: root
+    group: root
+    mode: "0600"   # holds the registry password
+  become: true
+  notify: Restart k3s for registries.yaml

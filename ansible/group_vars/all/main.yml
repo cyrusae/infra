@@ -51,6 +51,14 @@ etcdctl_version: "v3.6.14"   # matches the etcd bundled in k3s 1.35.11 and 1.36.
 # regenerate gotk-components.yaml at the same version.
 flux_version: "v2.9.3"
 
+# In-cluster registry (terraform/11-registry; roles/k3s_registry).
+# Nodes resolve with 1.1.1.1, so k3s_registry adds a hosts entry pointing the
+# registry at Traefik's LoadBalancer IP (the same answer Pi-hole gives).
+k3s_registry_host: registry.dawnfire.casa
+k3s_registry_ip: 192.168.4.240        # Traefik LB (terraform/06-traefik load_balancer_ip)
+k3s_registry_username: dawnfire       # must match the user in TF_VAR_registry_htpasswd
+k3s_registry_password: "{{ vault_registry_password | default('') }}"
+
 # OS patching (common role). Upgrades packages; never reboots on its own.
 common_apt_upgrade: true
 

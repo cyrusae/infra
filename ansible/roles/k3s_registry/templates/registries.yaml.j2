@@ -1,0 +1,14 @@
+# Managed by Ansible (roles/k3s_registry). Changes restart k3s.
+# Docs: https://docs.k3s.io/installation/private-registry
+#
+# No mirrors entry: the name resolves through /etc/hosts and Traefik serves a
+# valid Let's Encrypt cert, so containerd talks to it like any registry.
+{% if k3s_registry_password | length > 0 %}
+configs:
+  "{{ k3s_registry_host }}":
+    auth:
+      username: {{ k3s_registry_username | to_json }}
+      password: {{ k3s_registry_password | to_json }}
+{% else %}
+configs: {}
+{% endif %}

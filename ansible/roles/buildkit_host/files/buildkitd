@@ -1,0 +1,21 @@
+# AppArmor profile for the rootless BuildKit pod (infrastructure/buildkit).
+#
+# Ubuntu 24.04+ sets kernel.apparmor_restrict_unprivileged_userns=1, which
+# stops unconfined processes (and those under the default container profile)
+# from getting full use of a new user namespace. Rootless BuildKit needs one
+# for every build step. Instead of turning that protection off for the whole
+# host, this profile grants it to the one pod that asks for it by name
+# (appArmorProfile: Localhost/buildkitd).
+#
+# flags=(unconfined): no other restrictions, same as the pod's previous
+# Unconfined setting. This is the pattern Ubuntu itself ships for apps that
+# need user namespaces (see /etc/apparmor.d/chrome, /etc/apparmor.d/podman).
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile buildkitd flags=(unconfined) {
+  userns,
+
+  include if exists <local/buildkitd>
+}

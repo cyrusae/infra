@@ -1,0 +1,90 @@
+---
+# Based on moby/buildkit examples/kubernetes/statefulset.rootless.yaml.
+# A StatefulSet so the pod name is always buildkitd-0: buildx's kube-pod://
+# endpoint names one pod, and a Deployment's pod name changes on every restart.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: buildkitd
+  labels:
+    app: buildkitd
+spec:
+  serviceName: buildkitd
+  replicas: 1
+  selector:
+    matchLabels:
+      app: buildkitd
+  template:
+    metadata:
+      labels:
+        app: buildkitd
+    spec:
+      # The AppArmor profile that lets rootless BuildKit create user namespaces
+      # is loaded on Babbage only (ansible/roles/buildkit_host).
+      nodeSelector:
+        kubernetes.io/hostname: babbage
+      securityContext:
+        # Lets UID 1000 write to the Longhorn cache volume.
+        fsGroup: 1000
+      containers:
+        - name: buildkitd
+          image: moby/buildkit
+          args:
+            - --config=/etc/buildkit/buildkitd.toml
+            # Kubernetes has no equivalent of Docker's systempaths=unconfined,
+            # so BuildKit's own k8s examples run without a per-step PID
+            # namespace. See docs/rootless.md upstream for what that gives up.
+            - --oci-worker-no-process-sandbox
+          readinessProbe:
+            exec:
+              command: ["buildctl", "debug", "workers"]
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          livenessProbe:
+            exec:
+              command: ["buildctl", "debug", "workers"]
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          securityContext:
+            # Rootless: the daemon runs as UID 1000, and build steps that look
+            # like root are only root inside a user namespace.
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: Unconfined
+            # Ubuntu 24.04+ blocks unprivileged user namespaces for anything
+            # unconfined or under the default container profile. This profile
+            # allows exactly that (userns) and nothing more is confined.
+            appArmorProfile:
+              type: Localhost
+              localhostProfile: buildkitd
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            # Caps so a big build can't starve Babbage's other pods. Raise the
+            # memory limit if builds get OOM-killed (exit 137).
+            limits:
+              cpu: "3"
+              memory: 4Gi
+          volumeMounts:
+            - name: cache
+              mountPath: /home/user/.local/share/buildkit
+            - name: config
+              mountPath: /etc/buildkit
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: buildkitd-config
+  volumeClaimTemplates:
+    # Layer cache. Survives pod restarts so rebuilds stay fast. Single replica:
+    # losing it just means the next build is a cold one.
+    - metadata:
+        name: cache
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: longhorn-bulk
+        resources:
+          requests:
+            storage: 30Gi

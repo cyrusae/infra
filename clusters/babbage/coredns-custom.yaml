@@ -1,0 +1,18 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: coredns-custom
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./infrastructure/coredns-custom
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # k3s's CoreDNS mounts the optional coredns-custom ConfigMap but never
+  # creates it, so Flux owning it doesn't fight k3s. Prune is on: removing the
+  # directory drops the extra DNS block.
+  prune: true
+  wait: true
+  timeout: 2m

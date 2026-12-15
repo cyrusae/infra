@@ -1,0 +1,5 @@
+---
+- name: Load buildkitd AppArmor profile
+  ansible.builtin.command: apparmor_parser --replace --write-cache /etc/apparmor.d/buildkitd
+  become: true
+  changed_when: true

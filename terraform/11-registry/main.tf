@@ -2,9 +2,9 @@
 #
 # Apply order: Layer 5, step 2. After pihole/.
 #
-# No auth configured by default — registry is only accessible via Traefik Ingress
-# which requires Pi-hole DNS + local network or Tailscale. If you ever expose this
-# externally, add htpasswd auth before doing so.
+# Basic auth (htpasswd). Reachable only via Traefik Ingress on the LAN or
+# Tailscale (Pi-hole DNS). Clients: `docker login registry.dawnfire.casa`;
+# k3s nodes get the login from ansible/roles/k3s_registry (registries.yaml).
 #
 # Images are stored on longhorn-bulk (single replica) — registry images can be
 # rebuilt from source if lost, so durability trades off for storage efficiency.
@@ -13,6 +13,22 @@
 resource "kubernetes_namespace_v1" "dawnfire" {
   metadata {
     name = var.namespace
+  }
+}
+
+# htpasswd file for basic auth. The value is the output of
+#   htpasswd -nbB <user> '<password>'
+# (bcrypt is the only hash registry:2 accepts). Passed in as a variable rather
+# than hashed here: Terraform's bcrypt() salts afresh on every plan, which would
+# show a change and restart the registry on every apply.
+resource "kubernetes_secret_v1" "registry_htpasswd" {
+  metadata {
+    name      = "registry-htpasswd"
+    namespace = kubernetes_namespace_v1.dawnfire.metadata[0].name
+  }
+
+  data = {
+    htpasswd = var.registry_htpasswd
   }
 }
 
@@ -57,6 +73,10 @@ resource "kubernetes_deployment_v1" "registry" {
         labels = {
           app = "registry"
         }
+        # registry:2 reads htpasswd at startup; a new login rolls the pod.
+        annotations = {
+          "checksum/htpasswd" = nonsensitive(sha256(var.registry_htpasswd))
+        }
       }
 
       spec {
@@ -69,6 +89,21 @@ resource "kubernetes_deployment_v1" "registry" {
             value = "/var/lib/registry"
           }
 
+          env {
+            name  = "REGISTRY_AUTH"
+            value = "htpasswd"
+          }
+
+          env {
+            name  = "REGISTRY_AUTH_HTPASSWD_REALM"
+            value = "dawnfire registry"
+          }
+
+          env {
+            name  = "REGISTRY_AUTH_HTPASSWD_PATH"
+            value = "/auth/htpasswd"
+          }
+
           port {
             container_port = 5000
             protocol       = "TCP"
@@ -78,12 +113,25 @@ resource "kubernetes_deployment_v1" "registry" {
             name       = "registry-data"
             mount_path = "/var/lib/registry"
           }
+
+          volume_mount {
+            name       = "htpasswd"
+            mount_path = "/auth"
+            read_only  = true
+          }
         }
 
         volume {
           name = "registry-data"
           persistent_volume_claim {
             claim_name = kubernetes_persistent_volume_claim_v1.registry_data.metadata[0].name
+          }
+        }
+
+        volume {
+          name = "htpasswd"
+          secret {
+            secret_name = kubernetes_secret_v1.registry_htpasswd.metadata[0].name
           }
         }
       }
