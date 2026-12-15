@@ -29,6 +29,7 @@
   register: k3s_primary_installed
   changed_when: false
   failed_when: false
+  check_mode: false   # read-only; lets --check runs see the real version
 
 - name: Show installed vs pinned K3s version
   ansible.builtin.debug:
@@ -74,6 +75,7 @@
   register: k3s_primary_deprecated_apis
   changed_when: false
   failed_when: false
+  check_mode: false   # read-only
   when: k3s_primary_upgrading | bool
 
 - name: Show deprecated APIs in use
@@ -112,6 +114,7 @@
   when:
     - k3s_primary_upgrading | bool
     - k3s_upgrade_snapshot | default(true) | bool
+    - not ansible_check_mode   # --check takes no snapshot, so there is none to find
 
 # Fresh installs always use the pinned version. An existing install is only
 # upgraded when k3s_allow_upgrade=true (pass -e k3s_allow_upgrade=true), and
