@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Extra CoreDNS config that k3s picks up from the coredns-custom ConfigMap.
+resources:
+  - configmap.yaml

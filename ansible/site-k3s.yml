@@ -154,3 +154,19 @@
 
   roles:
     - k3s_cli
+
+# -------------------------------------------------------
+# Play 6: Pull access to the in-cluster registry
+# Hosts entry for registry.dawnfire.casa (nodes don't use Pi-hole) and
+# /etc/rancher/k3s/registries.yaml with the registry login. A change restarts
+# k3s on that node. Just this play:
+#   ansible-playbook -i inventory/hosts.ini site-k3s.yml --tags k3s_registry --ask-vault-pass
+# -------------------------------------------------------
+- name: In-cluster registry access on every k3s node
+  hosts: babbage:k3s_control:k3s_agents
+  gather_facts: false
+  tags: k3s_registry
+  serial: 1   # one k3s restart at a time
+
+  roles:
+    - k3s_registry

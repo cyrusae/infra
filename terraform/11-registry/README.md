@@ -18,17 +18,10 @@ docker push registry.dawnfire.casa/myimage:latest
 image: registry.dawnfire.casa/myimage:latest
 
 # List images in registry (from any machine with DNS working)
-curl https://registry.dawnfire.casa/v2/_catalog
+curl -u dawnfire https://registry.dawnfire.casa/v2/_catalog
 ```
 
-K3s nodes need to trust the registry for image pulls. On each node, add to `/etc/rancher/k3s/registries.yaml` (Ansible layer2-k3s job):
-
-```yaml
-mirrors:
-  registry.dawnfire.casa:
-    endpoint:
-      - "https://registry.dawnfire.casa"
-```
+K3s nodes resolve with 1.1.1.1 and need the login, so `ansible/roles/k3s_registry` (in `site-k3s.yml`, tag `k3s_registry`) adds an `/etc/hosts` entry pointing the name at Traefik and writes `/etc/rancher/k3s/registries.yaml`. No mirror entry is needed: Traefik serves a valid Let's Encrypt cert.
 
 ---
 
@@ -42,7 +35,19 @@ Default size: 20Gi. Expand by updating `storage_size` and running `terraform app
 
 ## Auth
 
-No authentication configured by default. The registry is only reachable via Traefik Ingress on the local network or Tailscale — not publicly exposed. If you add a Cloudflare tunnel or public Ingress, add htpasswd auth first.
+Basic auth from an htpasswd file (Secret `registry-htpasswd`). Make the line with bcrypt, which is the only hash `registry:2` accepts:
+
+```bash
+htpasswd -nbB dawnfire '<password>'      # macOS has htpasswd built in
+export TF_VAR_registry_htpasswd='dawnfire:$2y$05$...'   # in secrets.env; single quotes keep the $s
+```
+
+The same username and password go to:
+
+- `docker login registry.dawnfire.casa` on each machine that pushes (buildx forwards it to the BuildKit pod).
+- `vault_registry_password` in `ansible/group_vars/all/vault.yml` (username: `k3s_registry_username`), which `roles/k3s_registry` writes into each node's `registries.yaml`.
+
+Turning auth on breaks anonymous pulls, so run the `k3s_registry` play before applying this. Still reachable only from the LAN and Tailscale; don't expose it publicly without more than basic auth.
 
 ---
 
@@ -63,3 +68,4 @@ This module includes `gethomepage.dev/` annotations on the Ingress. When Homepag
 | `cert_issuer` | `letsencrypt-staging` | cert-manager ClusterIssuer |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |
+| `registry_htpasswd` | (required, sensitive) | htpasswd line(s), bcrypt |

@@ -1,0 +1,20 @@
+---
+# roles/buildkit_host/tasks/main.yml
+# Host prerequisite for the rootless BuildKit pod (infrastructure/buildkit):
+# an AppArmor profile that allows user namespaces. Runs on the node the pod is
+# pinned to (Babbage). Profile text and reasoning: files/buildkitd.
+
+- name: Install the buildkitd AppArmor profile
+  ansible.builtin.copy:
+    src: buildkitd
+    dest: /etc/apparmor.d/buildkitd
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Load buildkitd AppArmor profile
+
+# Load now rather than at the end of the play, so the pod can start as soon as
+# Flux schedules it. apparmor.service also loads it on every boot.
+- name: Load handlers now
+  ansible.builtin.meta: flush_handlers

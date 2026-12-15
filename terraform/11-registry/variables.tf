@@ -39,3 +39,9 @@ variable "hostname" {
   type        = string
   default     = "registry.dawnfire.casa"
 }
+
+variable "registry_htpasswd" {
+  description = "htpasswd line(s) for registry basic auth, from `htpasswd -nbB <user> '<password>'`. Set via TF_VAR_registry_htpasswd (secrets.env)."
+  type        = string
+  sensitive   = true
+}

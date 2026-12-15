@@ -130,3 +130,16 @@
 
   roles:
     - postgres_state
+
+# -------------------------------------------------------
+# Babbage only: AppArmor profile for the rootless BuildKit pod
+# (infrastructure/buildkit). The pod is pinned to Babbage and won't start
+# until this profile is loaded. Just this play:
+#   ansible-playbook -i inventory/hosts.ini site.yml --limit babbage --tags buildkit_host --ask-vault-pass
+# -------------------------------------------------------
+- name: BuildKit host prerequisites (Babbage)
+  hosts: babbage
+  tags: buildkit_host
+
+  roles:
+    - buildkit_host

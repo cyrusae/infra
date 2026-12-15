@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Remote BuildKit builder on Babbage. Ariel (or any machine with your
+# kubeconfig) builds native amd64 images here through buildx's remote driver:
+#   docker buildx create --name babbage --driver remote \
+#     'kube-pod://buildkitd-0?namespace=buildkit'
+# No Service: buildx reaches the pod through the Kubernetes API (kubectl exec),
+# so your kubeconfig is the only way in. Setup steps: README.md here.
+
+namespace: buildkit
+
+resources:
+  - namespace.yaml
+  - statefulset.yaml
+
+configMapGenerator:
+  # Hash suffix on the name means a config change rolls the pod.
+  - name: buildkitd-config
+    files:
+      - buildkitd.toml
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: buildkitd
+      app.kubernetes.io/managed-by: flux
+
+images:
+  # Pinned by hand; Renovate's kustomize manager bumps this field.
+  - name: moby/buildkit
+    newTag: v0.35.2-rootless

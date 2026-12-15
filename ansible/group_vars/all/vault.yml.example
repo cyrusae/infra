@@ -8,7 +8,7 @@
 
 vault_tailscale_authkey: "tskey-auth-REPLACE-ME"
 vault_postgres_state_password: "GENERATE-WITH-BITWARDEN"
+vault_registry_password: "GENERATE-WITH-BITWARDEN"  # registry.dawnfire.casa login (roles/k3s_registry)
 
 # Future secrets that will live here:
 # vault_cloudflare_api_token: ""     # cert-manager DNS-01 challenge
-# vault_registry_password: ""        # local registry auth

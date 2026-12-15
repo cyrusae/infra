@@ -1,0 +1,7 @@
+---
+# Agents run k3s-agent; Babbage and [k3s_control] run k3s.
+- name: Restart k3s for registries.yaml
+  ansible.builtin.systemd:
+    name: "{{ 'k3s-agent' if inventory_hostname in groups['k3s_agents'] | default([]) else 'k3s' }}"
+    state: restarted
+  become: true
