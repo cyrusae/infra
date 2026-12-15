@@ -21,6 +21,8 @@ After this playbook succeeds, nodes are ready for K3s bootstrap (Layer 2).
 5. tailscale
 6. k3s_primary
 7. k3s_secondary
+8. k3s_agent
+9. k3s_cli
 ```
 
 ### File tree
@@ -73,10 +75,13 @@ ansible/
     │   └── templates/
     │       └── k3s-config.yaml.j2   # cluster-init, node-ip, tls-san, disable traefik
     │
-    └── k3s_secondary/
-        ├── tasks/main.yml            # join cluster using token from primary hostvars
-        └── templates/
-            └── k3s-config.yaml.j2   # server, token, node-ip, tls-san, disable traefik
+    ├── k3s_secondary/
+    │   ├── tasks/main.yml            # join cluster using token from primary hostvars
+    │   └── templates/
+    │       └── k3s-config.yaml.j2   # server, token, node-ip, tls-san, disable traefik
+    │
+    └── k3s_cli/
+        └── tasks/main.yml            # control-plane servers: pinned flux CLI (flux_version), admin kubeconfig -> ~/.kube/config for the login user
 ```
 
 ## Before Running

@@ -36,12 +36,20 @@ k3s_primary_ip: 192.168.4.82    # local IP of the primary (used by agents to joi
 #   1.34.x -> v1.35.11+k3s1 -> v1.36.7+k3s1 -> v1.37.3+k3s1
 #   Before 1.36: cert-manager 1.21.x (1.19 and 1.20 stop at Kubernetes 1.35).
 #   Before 1.37: cert-manager 1.22 (unreleased as of Dec 14; 1.21 stops at 1.36),
-#     Flux 2.10.x (2.9 stops at 1.36), and etcdctl_version v3.7.1 (k3s 1.37 bundles etcd 3.7.1).
+#     Flux 2.10.x (2.9 stops at 1.36; flux_version below plus the controllers),
+#     and etcdctl_version v3.7.1 (k3s 1.37 bundles etcd 3.7.1).
 k3s_version: "v1.36.7+k3s1"
 k3s_allow_upgrade: false
 k3s_upgrade_snapshot: true                    # set false only if you took and copied a snapshot yourself
 k3s_upgrade_snapshot_dest: "~/k3s-snapshots"  # on the machine running Ansible (Astraeus)
 etcdctl_version: "v3.6.14"   # matches the etcd bundled in k3s 1.35.11 and 1.36.7
+
+# Flux CLI on control-plane servers (roles/k3s_cli, site-k3s.yml).
+# Keep this equal to the controllers in clusters/babbage/flux-system/gotk-components.yaml
+# ("# Flux Version:" at the top). The CLI and the controllers move together:
+# bump this, run k3s_cli, then `flux install --export` (or `flux bootstrap`) to
+# regenerate gotk-components.yaml at the same version.
+flux_version: "v2.9.3"
 
 # OS patching (common role). Upgrades packages; never reboots on its own.
 common_apt_upgrade: true
