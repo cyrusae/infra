@@ -4,6 +4,12 @@
     update_cache: true
   become: true
 
+- name: Restart multipathd
+  ansible.builtin.systemd:
+    name: multipathd
+    state: restarted
+  become: true
+
 - name: Restart chrony
   ansible.builtin.systemd:
     name: chrony
