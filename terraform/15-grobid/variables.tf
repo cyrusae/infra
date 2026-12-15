@@ -14,6 +14,7 @@ variable "kubeconfig_context" {
 variable "grobid_version" {
   description = "GROBID version to deploy (must use grobid/grobid repo, not mirror)"
   type        = string
+  # renovate: datasource=docker depName=grobid/grobid
   default     = "0.8.2-full"
 }
 

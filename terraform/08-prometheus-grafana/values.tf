@@ -55,6 +55,7 @@ locals {
         thanos = merge(
           {
             baseImage = "quay.io/thanos/thanos"
+            # renovate: datasource=docker depName=quay.io/thanos/thanos
             version   = "v0.41.0"
           },
           var.thanos_object_store_config != "" ? {

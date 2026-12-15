@@ -45,6 +45,7 @@ variable "chart_version" {
     Last verified working: 0.19.0 (Mar 2026)
   EOT
   type        = string
+  # renovate: datasource=helm depName=nvidia-device-plugin registryUrl=https://nvidia.github.io/k8s-device-plugin
   default     = "0.19.0"
 }
 

@@ -17,6 +17,7 @@ variable "chart_version" {
   # 1.13 needs Kubernetes 1.34+, so upgrade k3s first.
   description = "Longhorn Helm chart version."
   type        = string
+  # renovate: datasource=helm depName=longhorn registryUrl=https://charts.longhorn.io
   default     = "1.13.0"
 }
 
