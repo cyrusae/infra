@@ -23,6 +23,22 @@ locals {
       }
     }
 
+    # k3s runs the scheduler, controller manager and kube-proxy inside the k3s
+    # server process, listening on localhost only, so Prometheus can't scrape
+    # them and the chart's "...Down" alerts fire falsely. Stop scraping them
+    # and drop their rules.
+    kubeScheduler         = { enabled = false }
+    kubeControllerManager = { enabled = false }
+    kubeProxy             = { enabled = false }
+    defaultRules = {
+      rules = {
+        kubeSchedulerAlerting  = false
+        kubeSchedulerRecording = false
+        kubeControllerManager  = false
+        kubeProxy              = false
+      }
+    }
+
     prometheus = {
       ingress = {
         enabled          = true
