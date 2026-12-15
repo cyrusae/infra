@@ -147,6 +147,11 @@ resource "kubernetes_deployment_v1" "pihole" {
             name  = "PIHOLE_DNS_"
             value = "${var.upstream_dns_1};${var.upstream_dns_2}"
           }
+          
+          env {
+            name = "FTLCONF_dns_upstreams"
+            value = "${var.upstream_dns_1};${var.upstream_dns_2}"
+          }          
 
           env {
             name = "WEBPASSWORD"
@@ -157,6 +162,21 @@ resource "kubernetes_deployment_v1" "pihole" {
               }
             }
           }
+          
+          env {
+            name = "FTLCONF_webserver_api_password"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.pihole_password.metadata[0].name
+                key  = "password"
+              }
+            }
+          }
+                
+          env {
+            name = "FTLCONF_dns_listeningMode"
+            value = "ALL"
+          }      
 
           # Web UI port — accessed via Traefik Ingress, not exposed directly
           port {
