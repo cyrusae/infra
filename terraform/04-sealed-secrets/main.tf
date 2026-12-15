@@ -24,7 +24,7 @@
 
 resource "helm_release" "sealed_secrets" {
   name             = "sealed-secrets"
-  repository       = "https://bitnami-labs.github.io/sealed-secrets"
+  repository       = "https://bitnami.github.io/sealed-secrets"
   chart            = "sealed-secrets"
   version          = var.chart_version
   namespace        = "kube-system"
