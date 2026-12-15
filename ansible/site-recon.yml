@@ -1,76 +1,133 @@
 ---
 # site-recon.yml -- Hardware reconnaissance playbook
 #
-# READ-ONLY. Makes no changes to any node.
+# READ-ONLY. Makes no changes to any node. The only write is the JSON report,
+# which goes to the controller (the machine running ansible-playbook).
 # Run this against any node (new or existing) to capture hardware state.
 #
 # Usage:
 #   ansible-playbook -i inventory/hosts.ini site-recon.yml
 #   ansible-playbook -i inventory/hosts.ini site-recon.yml --limit babbage
 #
-# Output: saves a JSON report per node to ./recon/<hostname>-<date>.json
-# The JSON includes: CPU, RAM, block devices, mounts, network interfaces,
-# GPU info (via nvidia-smi if available), and OS details.
+# Output: saves a JSON report per node to ./recon/<inventory name>-<date>.json
+# The JSON includes: CPU, RAM, block devices, mounts, /mnt/storage (own drive,
+# folder on the root disk, or missing), network,
+# GPUs (every PCI display device via lspci, plus nvidia-smi detail where the
+# NVIDIA driver is installed), OS details, and a list of notes for anything
+# that looks off.
 #
 # Useful for:
 #   - Verifying hardware before running storage/K3s playbooks
 #   - Documenting actual state after adding drives or hardware changes
 #   - Checking that isolcpus is applied correctly on Babbage
 #   - Spotting drive layout before Option B storage discovery runs
+#
+# Facts are read through ansible_facts['name'] only. The old top-level
+# variables (ansible_hostname etc.) are deprecated and stop existing in
+# ansible-core 2.24.
 
 - name: Hardware reconnaissance -- all nodes
   hosts: homelab_nodes
   gather_facts: true
+  become: false
+
+  vars:
+    recon_storage_path: /mnt/storage
+    # Device names that aren't real disks.
+    recon_skip_devices: '^(loop|sr|ram|zram)'
 
   tasks:
 
     # -------------------------------------------------------
     # CPU and memory
     # -------------------------------------------------------
+    # processor_count is the number of CPU sockets, not cores, so cores are
+    # sockets x cores_per_socket.
     - name: Gather CPU info
       ansible.builtin.set_fact:
         recon_cpu:
-          model: "{{ ansible_processor[2] | default('unknown') }}"
-          physical_cores: "{{ ansible_processor_count }}"
-          vcpus: "{{ ansible_processor_vcpus }}"
-          threads_per_core: "{{ ansible_processor_threads_per_core }}"
+          model: "{{ ansible_facts['processor'][2] | default('unknown') }}"
+          sockets: "{{ ansible_facts['processor_count'] }}"
+          cores_per_socket: "{{ ansible_facts['processor_cores'] }}"
+          physical_cores: "{{ ansible_facts['processor_count'] * ansible_facts['processor_cores'] }}"
+          threads_per_core: "{{ ansible_facts['processor_threads_per_core'] }}"
+          vcpus: "{{ ansible_facts['processor_vcpus'] }}"
 
+    # available_mb counts page cache as free, which is what "free" means in
+    # practice; plain MemFree is always low on a Linux box that's been up.
     - name: Gather memory info
       ansible.builtin.set_fact:
         recon_memory:
-          total_mb: "{{ ansible_memtotal_mb }}"
-          free_mb: "{{ ansible_memfree_mb }}"
+          total_mb: "{{ ansible_facts['memtotal_mb'] }}"
+          available_mb: "{{ ansible_facts['memory_mb']['nocache']['free'] }}"
+          swap_total_mb: "{{ ansible_facts['swaptotal_mb'] }}"
 
     # -------------------------------------------------------
     # Block devices and mounts
     # -------------------------------------------------------
-    - name: Gather block device info
+    - name: Gather block device and mount info
       ansible.builtin.set_fact:
         recon_block_devices: >-
           {{
-            ansible_devices
+            ansible_facts['devices']
             | dict2items
-            | rejectattr('key', 'search', '^loop')
-            | rejectattr('key', 'search', '^sr')
+            | rejectattr('key', 'search', recon_skip_devices)
             | items2dict
           }}
+        recon_mounts: "{{ ansible_facts['mounts'] }}"
 
-    - name: Gather mount info
+    # /mnt/storage is one of three things. The storage role always creates the
+    # folder, even with no second drive, and Longhorn keeps its default disk in
+    # /mnt/storage/longhorn either way:
+    #   separate_drive  -- its own filesystem is mounted there
+    #   folder          -- a plain folder on whatever filesystem holds it
+    #                      (usually /), so Longhorn shares that disk with the OS
+    #   absent          -- no folder at all (the storage role hasn't run)
+    - name: Check the storage folder and its Longhorn folder
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+      loop:
+        - "{{ recon_storage_path }}"
+        - "{{ recon_storage_path }}/longhorn"
+      register: recon_storage_stat
+
+    # df on the path names the filesystem that actually holds it, whether
+    # that's a drive mounted at the path or the disk underneath a plain folder.
+    - name: Find the filesystem that holds {{ recon_storage_path }}
+      ansible.builtin.command:
+        argv:
+          - df
+          - -B1
+          - --output=source,fstype,target,size,avail
+          - "{{ recon_storage_path }}"
+      register: recon_storage_df
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: recon_storage_stat.results[0].stat.isdir | default(false)
+
+    - name: Summarize {{ recon_storage_path }}
+      vars:
+        df_fields: >-
+          {{ ((recon_storage_df.stdout_lines | default([]))[1:2] | first | default('')) | regex_findall('[^ ]+') }}
+        exists: "{{ recon_storage_stat.results[0].stat.isdir | default(false) }}"
+        backed: "{{ df_fields | length == 5 }}"
       ansible.builtin.set_fact:
-        recon_mounts: "{{ ansible_mounts }}"
-
-    - name: Check /mnt/storage mount status
-      ansible.builtin.command: mountpoint -q /mnt/storage
-      register: storage_mountpoint_check
-      changed_when: false
-      failed_when: false
-
-    - name: Get /mnt/storage disk usage if mounted
-      ansible.builtin.command: df -h /mnt/storage
-      register: storage_df
-      changed_when: false
-      failed_when: false
-      when: storage_mountpoint_check.rc == 0
+        recon_storage:
+          path: "{{ recon_storage_path }}"
+          state: >-
+            {{
+              'absent' if not exists
+              else ('separate_drive' if backed and df_fields[2] == recon_storage_path
+                    else 'folder')
+            }}
+          longhorn_dir: "{{ recon_storage_stat.results[1].stat.isdir | default(false) }}"
+          device: "{{ df_fields[0] if backed else none }}"
+          fstype: "{{ df_fields[1] if backed else none }}"
+          backing_mount: "{{ df_fields[2] if backed else none }}"
+          size_gb: "{{ (df_fields[3] | int / 1e9) | round(1) if backed else none }}"
+          available_gb: "{{ (df_fields[4] | int / 1e9) | round(1) if backed else none }}"
 
     # -------------------------------------------------------
     # Network
@@ -78,10 +135,10 @@
     - name: Gather network interface info
       ansible.builtin.set_fact:
         recon_network:
-          interfaces: "{{ ansible_interfaces }}"
-          default_ipv4: "{{ ansible_default_ipv4 | default({}) }}"
-          hostname: "{{ ansible_hostname }}"
-          fqdn: "{{ ansible_fqdn }}"
+          interfaces: "{{ ansible_facts['interfaces'] | default([]) }}"
+          default_ipv4: "{{ ansible_facts['default_ipv4'] | default({}) }}"
+          hostname: "{{ ansible_facts['hostname'] }}"
+          fqdn: "{{ ansible_facts['fqdn'] }}"
 
     # -------------------------------------------------------
     # OS and kernel
@@ -89,61 +146,116 @@
     - name: Gather OS info
       ansible.builtin.set_fact:
         recon_os:
-          distribution: "{{ ansible_distribution }}"
-          version: "{{ ansible_distribution_version }}"
-          kernel: "{{ ansible_kernel }}"
-          architecture: "{{ ansible_architecture }}"
+          distribution: "{{ ansible_facts['distribution'] }}"
+          version: "{{ ansible_facts['distribution_version'] }}"
+          release: "{{ ansible_facts['distribution_release'] }}"
+          kernel: "{{ ansible_facts['kernel'] }}"
+          architecture: "{{ ansible_facts['architecture'] }}"
 
-    - name: Check kernel cmdline for isolcpus
-      ansible.builtin.command: cat /proc/cmdline
-      register: kernel_cmdline
-      changed_when: false
-
-    - name: Parse isolcpus from kernel cmdline
-      ansible.builtin.set_fact:
-        recon_isolcpus: >-
-          {{
-            kernel_cmdline.stdout
-            | regex_findall('isolcpus=\S+')
-            | join(', ')
-            | default('not set')
-          }}
-
-    # -------------------------------------------------------
-    # GPU -- nvidia-smi if available, graceful fallback if not
-    # -------------------------------------------------------
-    - name: Check if nvidia-smi is available
-      ansible.builtin.command: which nvidia-smi
-      register: nvidia_smi_check
-      changed_when: false
+    # /proc/cmdline says what isolcpus was asked for at boot;
+    # /sys/devices/system/cpu/isolated says which CPUs the kernel actually
+    # isolated. They should agree.
+    - name: Read kernel cmdline and isolated CPUs
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /proc/cmdline
+        - /sys/devices/system/cpu/isolated
+      register: recon_kernel_files
       failed_when: false
 
+    - name: Parse kernel cmdline and isolcpus
+      ansible.builtin.set_fact:
+        recon_kernel_cmdline: "{{ recon_kernel_files.results[0].content | default('') | b64decode | trim }}"
+        recon_isolcpus:
+          requested: "{{ ansible_facts['cmdline']['isolcpus'] | default(none) }}"
+          active: "{{ (recon_kernel_files.results[1].content | default('') | b64decode | trim) or none }}"
+
+    # -------------------------------------------------------
+    # GPU -- lspci for every display device (any vendor, driver or not),
+    # nvidia-smi for detail where the NVIDIA driver is installed.
+    # -------------------------------------------------------
+    - name: List PCI display devices
+      ansible.builtin.command: lspci -nn
+      register: recon_lspci
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Check if nvidia-smi is available
+      ansible.builtin.command: which nvidia-smi
+      register: recon_nvidia_smi_check
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
     - name: Gather GPU info via nvidia-smi
-      ansible.builtin.command: >
+      ansible.builtin.command: >-
         nvidia-smi
         --query-gpu=name,memory.total,driver_version,pci.bus_id
         --format=csv,noheader,nounits
-      register: nvidia_smi_output
+      register: recon_nvidia_smi
       changed_when: false
       failed_when: false
-      when: nvidia_smi_check.rc == 0
+      check_mode: false
+      when: recon_nvidia_smi_check.rc == 0
 
-    - name: Parse GPU info
+    - name: Start an empty NVIDIA GPU list
       ansible.builtin.set_fact:
-        recon_gpu: >-
-          {%- if nvidia_smi_check.rc == 0 and nvidia_smi_output.rc == 0 and nvidia_smi_output.stdout | length > 0 -%}
-            {%- set lines = nvidia_smi_output.stdout_lines -%}
-            {%- set gpus = [] -%}
-            {%- for line in lines -%}
-              {%- set parts = line.split(', ') -%}
-              {%- set _ = gpus.append({'name': parts[0], 'vram_mb': parts[1], 'driver': parts[2], 'pci': parts[3]}) -%}
-            {%- endfor -%}
-            {{ gpus }}
-          {%- elif nvidia_smi_check.rc == 0 and nvidia_smi_output.rc != 0 -%}
-            "nvidia-smi present but no GPU detected"
-          {%- else -%}
-            "nvidia-smi not found"
-          {%- endif -%}
+        recon_nvidia_gpus: []
+
+    - name: Parse nvidia-smi output, one GPU per line
+      ansible.builtin.set_fact:
+        recon_nvidia_gpus: >-
+          {{ recon_nvidia_gpus
+             + [dict(['name', 'vram_mb', 'driver', 'pci'] | zip(item.split(', ') | map('trim')))] }}
+      loop: "{{ recon_nvidia_smi.stdout_lines | default([]) if (recon_nvidia_smi.rc | default(1)) == 0 else [] }}"
+
+    - name: Summarize GPU info
+      ansible.builtin.set_fact:
+        recon_gpu:
+          pci_devices: >-
+            {{
+              recon_lspci.stdout_lines | default([])
+              | select('search', '(VGA compatible|3D|Display) controller')
+              | list
+            }}
+          lspci_available: "{{ recon_lspci.rc | default(1) == 0 }}"
+          nvidia_smi: >-
+            {{
+              'not installed' if recon_nvidia_smi_check.rc != 0
+              else ('ok' if recon_nvidia_smi.rc == 0
+                    else 'error: ' ~ (recon_nvidia_smi.stdout ~ ' ' ~ recon_nvidia_smi.stderr) | trim)
+            }}
+          nvidia: "{{ recon_nvidia_gpus }}"
+
+    # -------------------------------------------------------
+    # Things worth a second look
+    # -------------------------------------------------------
+    # The FQDN comes from resolving the hostname, normally through the
+    # 127.0.1.1 line in /etc/hosts. A different name there usually means the
+    # machine was renamed after install and /etc/hosts kept the old name.
+    - name: Collect notes
+      ansible.builtin.set_fact:
+        recon_notes: >-
+          {{
+            ([] if recon_network.fqdn == recon_network.hostname
+                   or recon_network.fqdn.startswith(recon_network.hostname ~ '.')
+                else ['FQDN ' ~ recon_network.fqdn ~ ' does not match hostname '
+                      ~ recon_network.hostname ~ '; check the 127.0.1.1 line in /etc/hosts'])
+            + ([] if recon_isolcpus.requested is none
+                   or recon_isolcpus.requested == recon_isolcpus.active
+                else ['isolcpus=' ~ recon_isolcpus.requested ~ ' is on the kernel cmdline but the kernel reports '
+                      ~ (recon_isolcpus.active or 'no') ~ ' isolated CPUs; reboot after a GRUB change?'])
+            + ([] if recon_gpu.lspci_available
+                else ['lspci not available; install pciutils to list GPUs'])
+            + ({
+                 'separate_drive': [],
+                 'folder': [recon_storage_path ~ ' is a folder on ' ~ recon_storage.backing_mount
+                                    ~ ' (' ~ recon_storage.device ~ '), not its own drive; Longhorn data shares that disk'],
+                 'absent': [recon_storage_path ~ ' does not exist; run site.yml (storage role) before joining k3s'],
+               }[recon_storage.state])
+          }}
 
     # -------------------------------------------------------
     # Assemble full report
@@ -151,19 +263,20 @@
     - name: Assemble recon report
       ansible.builtin.set_fact:
         recon_report:
-          hostname: "{{ ansible_hostname }}"
-          timestamp: "{{ ansible_date_time.iso8601 }}"
+          inventory_name: "{{ inventory_hostname }}"
+          hostname: "{{ ansible_facts['hostname'] }}"
+          timestamp: "{{ ansible_facts['date_time']['iso8601'] }}"
+          notes: "{{ recon_notes }}"
           cpu: "{{ recon_cpu }}"
           memory: "{{ recon_memory }}"
           os: "{{ recon_os }}"
-          kernel_cmdline: "{{ kernel_cmdline.stdout }}"
+          kernel_cmdline: "{{ recon_kernel_cmdline }}"
           isolcpus: "{{ recon_isolcpus }}"
+          gpu: "{{ recon_gpu }}"
+          storage: "{{ recon_storage }}"
           block_devices: "{{ recon_block_devices }}"
           mounts: "{{ recon_mounts }}"
-          storage_mounted: "{{ storage_mountpoint_check.rc == 0 }}"
-          storage_df: "{{ storage_df.stdout | default('not mounted') }}"
           network: "{{ recon_network }}"
-          gpu: "{{ recon_gpu }}"
 
     # -------------------------------------------------------
     # Print summary to console and save JSON to controller
@@ -171,27 +284,53 @@
     - name: Print recon summary
       ansible.builtin.debug:
         msg:
-          - "=== {{ ansible_hostname | upper }} ==="
-          - "CPU: {{ recon_cpu.model }} -- {{ recon_cpu.physical_cores }} physical cores, {{ recon_cpu.vcpus }} vCPUs"
-          - "RAM: {{ recon_memory.total_mb }}MB total"
+          - "=== {{ inventory_hostname | upper }} (hostname {{ recon_network.hostname }}) ==="
+          - >-
+            CPU: {{ recon_cpu.model }} -- {{ recon_cpu.physical_cores }} cores,
+            {{ recon_cpu.vcpus }} vCPUs ({{ recon_cpu.threads_per_core }} thread(s) per core)
+          - "RAM: {{ recon_memory.total_mb }}MB total, {{ recon_memory.available_mb }}MB available"
           - "OS:  {{ recon_os.distribution }} {{ recon_os.version }} -- kernel {{ recon_os.kernel }}"
-          - "isolcpus: {{ recon_isolcpus }}"
-          - "GPU: {{ recon_gpu }}"
-          - "/mnt/storage mounted: {{ storage_mountpoint_check.rc == 0 }}"
-          - "Block devices:"
-          - "{{ ansible_devices | dict2items | rejectattr('key', 'search', '^loop') | rejectattr('key', 'search', '^sr') | map(attribute='key') | list }}"
+          - "isolcpus: requested {{ recon_isolcpus.requested or 'none' }}, active {{ recon_isolcpus.active or 'none' }}"
+          - "GPUs (PCI): {{ recon_gpu.pci_devices | map('regex_replace', '^\\S+\\s+', '') | join('; ') or 'none found' }}"
+          - "nvidia-smi: {{ recon_gpu.nvidia_smi }}"
+          - >-
+            {{ recon_storage_path }}: {{
+              'missing' if recon_storage.state == 'absent'
+              else (('own drive ' if recon_storage.state == 'separate_drive'
+                     else 'folder on ' ~ recon_storage.backing_mount ~ ' ')
+                    ~ '(' ~ recon_storage.device ~ ', ' ~ recon_storage.fstype ~ '), '
+                    ~ recon_storage.available_gb ~ ' of ' ~ recon_storage.size_gb ~ ' GB free'
+                    ~ ('' if recon_storage.longhorn_dir else '; no longhorn folder yet'))
+            }}
+          - "Notes: {{ recon_notes | join(' | ') if recon_notes else 'none' }}"
 
-    - name: Ensure local recon output directory exists
+    - name: Print block devices
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            [
+              item.key ~ ':',
+              item.value.size,
+              'HDD' if item.value.rotational == '1' else 'SSD/virtual',
+              item.value.model | default('', true),
+              ('(partitions: ' ~ (item.value.partitions | list | join(', ')) ~ ')') if item.value.partitions else ''
+            ] | select | join(' ')
+          }}
+      loop: "{{ recon_block_devices | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Ensure local recon output directory exists  # noqa: run-once[task]
       ansible.builtin.file:
         path: "{{ playbook_dir }}/recon"
         state: directory
         mode: "0755"
       delegate_to: localhost
-      run_once: false
+      run_once: true
 
     - name: Save recon report to JSON file
       ansible.builtin.copy:
-        content: "{{ recon_report | to_nice_json }}"
-        dest: "{{ playbook_dir }}/recon/{{ ansible_hostname }}-{{ ansible_date_time.date }}.json"
+        content: "{{ recon_report | to_nice_json }}\n"
+        dest: "{{ playbook_dir }}/recon/{{ inventory_hostname }}-{{ ansible_facts['date_time']['date'] }}.json"
         mode: "0644"
       delegate_to: localhost
