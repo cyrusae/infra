@@ -43,3 +43,12 @@ variable "storage_minimal_available_percentage" {
   type        = number
   default     = 10
 }
+
+variable "default_data_path" {
+  # Must be on the node's big drive, not the OS disk. Ansible's storage role
+  # mounts that drive at /mnt/storage. Longhorn only uses this for a node's
+  # first default disk, when the node registers with Longhorn.
+  description = "Host path for the default Longhorn disk on newly registered nodes."
+  type        = string
+  default     = "/mnt/storage/longhorn"
+}
