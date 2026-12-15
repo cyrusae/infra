@@ -147,6 +147,52 @@
     state: started
   become: true
 
+# Longhorn attaches each volume as an iSCSI disk (/dev/sdX). Ubuntu Server
+# runs multipathd by default, and it grabs those disks before Kubernetes can
+# format them, so the pod fails with "apparently in use by the system; will
+# not make a filesystem here". Longhorn's fix is to blacklist sd* devices:
+# https://longhorn.io/kb/troubleshooting-volume-with-multipath/
+#
+# This assumes no node uses real multipath storage (SAN, dual-path SAS).
+# A node that does should set common_multipath_blacklist: false in host_vars.
+#
+# The blacklist goes in a drop-in under /etc/multipath/conf.d/, which
+# multipath-tools reads after /etc/multipath.conf, so this never edits the
+# file Ubuntu ships. Only nodes that have multipath-tools installed get it.
+- name: Gather installed package facts (for the multipath check)
+  ansible.builtin.package_facts:
+    manager: apt
+  when: common_multipath_blacklist | default(true) | bool
+  tags: [multipath, longhorn]
+
+- name: Create the multipath drop-in directory
+  ansible.builtin.file:
+    path: /etc/multipath/conf.d
+    state: directory
+    mode: "0755"
+  become: true
+  when:
+    - common_multipath_blacklist | default(true) | bool
+    - "'multipath-tools' in ansible_facts.packages"
+  tags: [multipath, longhorn]
+
+- name: Blacklist sd* devices from multipath (Longhorn)
+  ansible.builtin.copy:
+    dest: /etc/multipath/conf.d/longhorn.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/common). Keeps multipathd off Longhorn's
+      # iSCSI disks. See https://longhorn.io/kb/troubleshooting-volume-with-multipath/
+      blacklist {
+          devnode "^sd[a-z0-9]+"
+      }
+  become: true
+  when:
+    - common_multipath_blacklist | default(true) | bool
+    - "'multipath-tools' in ansible_facts.packages"
+  notify: Restart multipathd
+  tags: [multipath, longhorn]
+
 # yq from apt is often very old. Install from GitHub releases instead.
 - name: Get latest yq version
   ansible.builtin.uri:
