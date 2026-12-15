@@ -20,20 +20,25 @@
 # FIX: command-instead-of-module + risky-shell-pipe
 # Previously: ansible.builtin.shell with curl | tee (pipe without pipefail,
 # and curl is the wrong tool when get_url exists).
-# Now: ansible.builtin.get_url handles the download idempotently. The `creates:`
-# guard we had in the shell task is replaced by get_url's built-in behaviour --
-# it won't re-download if the destination file already exists and force: false (default).
+# Now: ansible.builtin.get_url handles the download idempotently.
+#
+# Both the key and the repo follow the node's Ubuntu release (noble on 24.04,
+# resolute on 26.04), the same way roles/postgres_state picks its PGDG suite.
+# force: true fetches the key on every run and only reports a change when the
+# file differs, so a node that already has the key from the noble URL gets its
+# own release's key rather than keeping the old file.
 - name: Download Tailscale apt signing key
   ansible.builtin.get_url:
-    url: https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg
+    url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
     dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
     mode: "0644"
+    force: true
   become: true
 
 - name: Add Tailscale apt repository
   ansible.builtin.copy:
     content: |
-      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu noble main
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu {{ ansible_facts['distribution_release'] }} main
     dest: /etc/apt/sources.list.d/tailscale.list
     mode: "0644"
   become: true
@@ -48,8 +53,8 @@
 #
 # The pattern matches the Origin and Label fields of Tailscale's Release file
 # (pkgs.tailscale.com/stable/ubuntu/dists/<codename>/Release: both are
-# "Tailscale"). It doesn't name a codename, so it matches the noble repo above
-# and would keep matching if the repo line ever moves to a newer release.
+# "Tailscale"). It doesn't name a codename, so it matches the repo above on every
+# Ubuntu release.
 #
 # An upgrade restarts tailscaled for a few seconds. An SSH session that runs
 # over Tailscale can drop then; mosh reconnects.
