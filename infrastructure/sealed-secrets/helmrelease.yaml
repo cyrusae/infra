@@ -15,8 +15,9 @@ spec:
   chart:
     spec:
       chart: sealed-secrets
-      # Same version Terraform pinned. Bump deliberately, after adoption, not during it.
-      version: "2.18.1"
+      # 2.22.0 (controller 0.41.2) is what ran before the Flux adoption on Dec 15
+      # rolled it back to Terraform's 2.18.1 pin.
+      version: "2.22.0"
       sourceRef:
         kind: HelmRepository
         name: sealed-secrets
