@@ -134,25 +134,39 @@
         }
     },
     "cpu": {
+        "cores_per_socket": 6,
         "model": "AMD Ryzen 5 4500U with Radeon Graphics",
-        "physical_cores": 1,
+        "physical_cores": 6,
+        "sockets": 1,
         "threads_per_core": 1,
         "vcpus": 6
     },
-    "gpu": "\"nvidia-smi not found\"",
+    "gpu": {
+        "lspci_available": true,
+        "nvidia": [],
+        "nvidia_smi": "not installed",
+        "pci_devices": [
+            "04:00.0 VGA compatible controller [0300]: Advanced Micro Devices, Inc. [AMD/ATI] Renoir [Radeon Vega Series / Radeon Vega Mobile Series] [1002:1636] (rev c3)"
+        ]
+    },
     "hostname": "aida",
-    "isolcpus": "",
+    "inventory_name": "aida",
+    "isolcpus": {
+        "active": null,
+        "requested": null
+    },
     "kernel_cmdline": "BOOT_IMAGE=/vmlinuz-7.0.0-48-generic root=/dev/mapper/ubuntu--vg-ubuntu--lv ro consoleblank=0 crashkernel=2G-4G:320M,4G-32G:512M,32G-64G:1024M,64G-128G:2048M,128G-:4096M",
     "memory": {
-        "free_mb": 4477,
+        "available_mb": 5951,
+        "swap_total_mb": 4095,
         "total_mb": 6804
     },
     "mounts": [
         {
-            "block_available": 54567990,
+            "block_available": 54567984,
             "block_size": 4096,
             "block_total": 60468087,
-            "block_used": 5900097,
+            "block_used": 5900103,
             "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
             "dump": 0,
             "fstype": "ext4",
@@ -162,7 +176,7 @@
             "mount": "/",
             "options": "rw,relatime",
             "passno": 0,
-            "size_available": 223510487040,
+            "size_available": 223510462464,
             "size_total": 247677284352,
             "uuid": "8023c059-eb70-469a-9343-0ee0c6803ef3"
         },
@@ -225,13 +239,26 @@
             "tailscale0"
         ]
     },
+    "notes": [
+        "FQDN homelab-node does not match hostname aida; check the 127.0.1.1 line in /etc/hosts",
+        "/mnt/storage is a folder on / (/dev/mapper/ubuntu--vg-ubuntu--lv), not its own drive; Longhorn data shares that disk"
+    ],
     "os": {
         "architecture": "x86_64",
         "distribution": "Ubuntu",
         "kernel": "7.0.0-48-generic",
+        "release": "resolute",
         "version": "26.04"
     },
-    "storage_df": "not mounted",
-    "storage_mounted": false,
-    "timestamp": "2026-12-15T05:56:34Z"
+    "storage": {
+        "available_gb": 223.5,
+        "backing_mount": "/",
+        "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+        "fstype": "ext4",
+        "longhorn_dir": false,
+        "path": "/mnt/storage",
+        "size_gb": 247.7,
+        "state": "folder"
+    },
+    "timestamp": "2026-12-15T06:07:50Z"
 }

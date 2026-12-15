@@ -1,0 +1,974 @@
+{
+    "block_devices": {
+        "dm-0": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "dm-name-ubuntu--vg-ubuntu--lv",
+                    "dm-uuid-LVM-ElPxYBtfOuf27PLwtbUpiWdLgxk1rYe7iv6odCblgNMZxu20sWxSY0KaFuCOg6sU"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [],
+                "uuids": [
+                    "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+                ]
+            },
+            "model": null,
+            "partitions": {},
+            "removable": "0",
+            "rotational": "0",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "",
+            "sectors": 243662848,
+            "sectorsize": "512",
+            "size": "116.19 GB",
+            "support_discard": "512",
+            "vendor": null,
+            "virtual": 1
+        },
+        "sda": {
+            "holders": [],
+            "host": "SATA controller: Intel Corporation 9 Series Chipset Family SATA Controller [AHCI Mode]",
+            "links": {
+                "ids": [
+                    "ata-ADATA_SP610_1E3120146105",
+                    "scsi-0ATA_ADATA_SP610_1E3120146105",
+                    "scsi-1ATA_ADATA_SP610_1E3120146105",
+                    "scsi-SATA_ADATA_SP610_1E3120146105"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "pci-0000:00:1f.2-ata-1",
+                    "pci-0000:00:1f.2-ata-1.0"
+                ],
+                "uuids": []
+            },
+            "model": "ADATA SP610",
+            "partitions": {
+                "sda1": {
+                    "holders": [],
+                    "links": {
+                        "ids": [
+                            "ata-ADATA_SP610_1E3120146105-part1",
+                            "scsi-0ATA_ADATA_SP610_1E3120146105-part1",
+                            "scsi-1ATA_ADATA_SP610_1E3120146105-part1",
+                            "scsi-SATA_ADATA_SP610_1E3120146105-part1"
+                        ],
+                        "labels": [],
+                        "masters": [],
+                        "paths": [
+                            "pci-0000:00:1f.2-ata-1-part1",
+                            "pci-0000:00:1f.2-ata-1.0-part1"
+                        ],
+                        "uuids": [
+                            "EF90-4C7D"
+                        ]
+                    },
+                    "sectors": 2201600,
+                    "sectorsize": 512,
+                    "size": "1.05 GB",
+                    "start": "2048",
+                    "uuid": "EF90-4C7D"
+                },
+                "sda2": {
+                    "holders": [],
+                    "links": {
+                        "ids": [
+                            "ata-ADATA_SP610_1E3120146105-part2",
+                            "scsi-0ATA_ADATA_SP610_1E3120146105-part2",
+                            "scsi-1ATA_ADATA_SP610_1E3120146105-part2",
+                            "scsi-SATA_ADATA_SP610_1E3120146105-part2"
+                        ],
+                        "labels": [],
+                        "masters": [],
+                        "paths": [
+                            "pci-0000:00:1f.2-ata-1-part2",
+                            "pci-0000:00:1f.2-ata-1.0-part2"
+                        ],
+                        "uuids": [
+                            "2028bb79-dc08-453a-94a4-9daa56c011dd"
+                        ]
+                    },
+                    "sectors": 4194304,
+                    "sectorsize": 512,
+                    "size": "2.00 GB",
+                    "start": "2203648",
+                    "uuid": "2028bb79-dc08-453a-94a4-9daa56c011dd"
+                },
+                "sda3": {
+                    "holders": [
+                        "ubuntu--vg-ubuntu--lv"
+                    ],
+                    "links": {
+                        "ids": [
+                            "ata-ADATA_SP610_1E3120146105-part3",
+                            "lvm-pv-uuid-BYFVKu-YSEf-H5Dd-Z4Ve-QuyM-0Yhv-9l9M0x",
+                            "scsi-0ATA_ADATA_SP610_1E3120146105-part3",
+                            "scsi-1ATA_ADATA_SP610_1E3120146105-part3",
+                            "scsi-SATA_ADATA_SP610_1E3120146105-part3"
+                        ],
+                        "labels": [],
+                        "masters": [
+                            "dm-0"
+                        ],
+                        "paths": [
+                            "pci-0000:00:1f.2-ata-1-part3",
+                            "pci-0000:00:1f.2-ata-1.0-part3"
+                        ],
+                        "uuids": []
+                    },
+                    "sectors": 243668992,
+                    "sectorsize": 512,
+                    "size": "116.19 GB",
+                    "start": "6397952",
+                    "uuid": null
+                }
+            },
+            "removable": "0",
+            "rotational": "0",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 250069680,
+            "sectorsize": "512",
+            "size": "119.24 GB",
+            "support_discard": "512",
+            "vendor": "ATA",
+            "virtual": 1
+        },
+        "sdb": {
+            "holders": [],
+            "host": "SATA controller: Intel Corporation 9 Series Chipset Family SATA Controller [AHCI Mode]",
+            "links": {
+                "ids": [
+                    "ata-WDC_WD10EZEX-07M2NA0_WD-WCC3F3276640",
+                    "scsi-0ATA_WDC_WD10EZEX-07M_WD-WCC3F3276640",
+                    "scsi-1ATA_WDC_WD10EZEX-07M2NA0_WD-WCC3F3276640",
+                    "scsi-350014ee2b4a32326",
+                    "scsi-SATA_WDC_WD10EZEX-07M_WD-WCC3F3276640",
+                    "wwn-0x50014ee2b4a32326"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "pci-0000:00:1f.2-ata-2",
+                    "pci-0000:00:1f.2-ata-2.0"
+                ],
+                "uuids": [
+                    "e1fcb63d-b3ac-4635-aa4d-6bb7add7fe90"
+                ]
+            },
+            "model": "WDC WD10EZEX-07M",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 1953525168,
+            "sectorsize": "512",
+            "size": "931.51 GB",
+            "support_discard": "0",
+            "vendor": "ATA",
+            "virtual": 1,
+            "wwn": "0x50014ee2b4a32326"
+        },
+        "sdc": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-90941598-ab74-447e-87c9-e2a72c546199-lun-1"
+                ],
+                "uuids": [
+                    "fca53af4-b5dc-4f9c-b312-ff9ef89764e8"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 4194304,
+            "sectorsize": "512",
+            "size": "2.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1
+        },
+        "sdd": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00020001",
+                    "scsi-33000000200000001",
+                    "scsi-360000000000000000e00000000020001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf21",
+                    "wwn-0x60000000000000000e00000000020001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-46385f72-4e59-49b0-9197-8a47ee6e96c4-lun-1"
+                ],
+                "uuids": [
+                    "5ef87f5d-605c-42d3-b333-0b72315ceabf"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 20971520,
+            "sectorsize": "512",
+            "size": "10.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000020001"
+        },
+        "sde": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00030001",
+                    "scsi-33000000300000001",
+                    "scsi-360000000000000000e00000000030001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf31",
+                    "wwn-0x60000000000000000e00000000030001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-c7d815d5-c29f-4c39-9ba7-7750870625ba-lun-1"
+                ],
+                "uuids": [
+                    "d64c8753-ec24-43c6-afb5-a499f535f2fb"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 209715200,
+            "sectorsize": "512",
+            "size": "100.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000030001"
+        },
+        "sdf": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00040001",
+                    "scsi-33000000400000001",
+                    "scsi-360000000000000000e00000000040001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf41",
+                    "wwn-0x60000000000000000e00000000040001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-9ca202c6-7ca9-4b80-b3b3-8a4ccef9efa0-lun-1"
+                ],
+                "uuids": [
+                    "fcd53e71-3004-4a04-96b1-232f33cdbe81"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 41943040,
+            "sectorsize": "512",
+            "size": "20.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000040001"
+        },
+        "sdg": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00050001",
+                    "scsi-33000000500000001",
+                    "scsi-360000000000000000e00000000050001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf51",
+                    "wwn-0x60000000000000000e00000000050001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-1d93dc5e-2c98-427e-816e-934f1724ae2e-lun-1"
+                ],
+                "uuids": [
+                    "50f3b8c7-202d-4840-a48b-0e200c782ebd"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 41943040,
+            "sectorsize": "512",
+            "size": "20.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000050001"
+        },
+        "sdh": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00060001",
+                    "scsi-33000000600000001",
+                    "scsi-360000000000000000e00000000060001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf61",
+                    "wwn-0x60000000000000000e00000000060001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-b51eddfd-6adf-45ee-b041-9dbd16c75aad-lun-1"
+                ],
+                "uuids": [
+                    "28e553aa-54d3-4318-a2ef-74717de2ed40"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 1024000,
+            "sectorsize": "512",
+            "size": "500.00 MB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000060001"
+        },
+        "sdi": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00070001",
+                    "scsi-33000000700000001",
+                    "scsi-360000000000000000e00000000070001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf71",
+                    "wwn-0x60000000000000000e00000000070001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-69a201a8-2ea5-4339-a15b-05d32dcf468e-lun-1"
+                ],
+                "uuids": [
+                    "f81f4563-9957-4afc-952c-268dc397160e"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 2097152,
+            "sectorsize": "512",
+            "size": "1.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000070001"
+        },
+        "sdj": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00080001",
+                    "scsi-33000000800000001",
+                    "scsi-360000000000000000e00000000080001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf81",
+                    "wwn-0x60000000000000000e00000000080001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.117:3260-iscsi-iqn.2019-10.io.longhorn:pvc-6d0d684e-52b3-45db-83b6-90d02baf5dd7-lun-1"
+                ],
+                "uuids": [
+                    "32133a02-4a28-4bb1-b3f0-8518541b7f75"
+                ]
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 10485760,
+            "sectorsize": "512",
+            "size": "5.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000080001"
+        },
+        "sdk": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00010001",
+                    "scsi-33000000100000001",
+                    "scsi-360000000000000000e00000000010001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf11",
+                    "wwn-0x60000000000000000e00000000010001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.0.252:3260-iscsi-iqn.2019-10.io.longhorn:pvc-65a41a38-eb4d-48bf-8431-e6e6e4220edd-lun-1"
+                ],
+                "uuids": []
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 10485760,
+            "sectorsize": "512",
+            "size": "5.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000010001"
+        }
+    },
+    "cpu": {
+        "cores_per_socket": 4,
+        "model": "Intel(R) Core(TM) i7-4790K CPU @ 4.00GHz",
+        "physical_cores": 4,
+        "sockets": 1,
+        "threads_per_core": 2,
+        "vcpus": 8
+    },
+    "gpu": {
+        "lspci_available": true,
+        "nvidia": [
+            {
+                "driver": "580.196.07",
+                "name": "NVIDIA GeForce GTX 1080",
+                "pci": "00000000:01:00.0",
+                "vram_mb": "8192"
+            }
+        ],
+        "nvidia_smi": "ok",
+        "pci_devices": [
+            "01:00.0 VGA compatible controller [0300]: NVIDIA Corporation GP104 [GeForce GTX 1080] [10de:1b80] (rev a1)"
+        ]
+    },
+    "hostname": "babbage",
+    "inventory_name": "babbage",
+    "isolcpus": {
+        "active": "3,7",
+        "requested": "3,7"
+    },
+    "kernel_cmdline": "BOOT_IMAGE=/vmlinuz-6.8.0-155-generic root=/dev/mapper/ubuntu--vg-ubuntu--lv ro isolcpus=3,7",
+    "memory": {
+        "available_mb": 23484,
+        "swap_total_mb": 8191,
+        "total_mb": 32038
+    },
+    "mounts": [
+        {
+            "block_available": 15362945,
+            "block_size": 4096,
+            "block_total": 29833164,
+            "block_used": 14470219,
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 7001263,
+            "inode_total": 7618560,
+            "inode_used": 617297,
+            "mount": "/",
+            "options": "rw,relatime",
+            "passno": 0,
+            "size_available": 62926622720,
+            "size_total": 122196639744,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "block_available": 416361,
+            "block_size": 4096,
+            "block_total": 498138,
+            "block_used": 81777,
+            "device": "/dev/sda2",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 130759,
+            "inode_total": 131072,
+            "inode_used": 313,
+            "mount": "/boot",
+            "options": "rw,relatime",
+            "passno": 0,
+            "size_available": 1705414656,
+            "size_total": 2040373248,
+            "uuid": "2028bb79-dc08-453a-94a4-9daa56c011dd"
+        },
+        {
+            "block_available": 221140174,
+            "block_size": 4096,
+            "block_total": 240075962,
+            "block_used": 18935788,
+            "device": "/dev/sdb",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 61054910,
+            "inode_total": 61054976,
+            "inode_used": 66,
+            "mount": "/mnt/storage",
+            "options": "rw,relatime",
+            "passno": 0,
+            "size_available": 905790152704,
+            "size_total": 983351140352,
+            "uuid": "e1fcb63d-b3ac-4635-aa4d-6bb7add7fe90"
+        },
+        {
+            "block_available": 273085,
+            "block_size": 4096,
+            "block_total": 274657,
+            "block_used": 1572,
+            "device": "/dev/sda1",
+            "dump": 0,
+            "fstype": "vfat",
+            "inode_available": 0,
+            "inode_total": 0,
+            "inode_used": 0,
+            "mount": "/boot/efi",
+            "options": "rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro",
+            "passno": 0,
+            "size_available": 1118556160,
+            "size_total": 1124995072,
+            "uuid": "EF90-4C7D"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/0",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/1",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/2",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/3",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/4",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/5",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/6",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/dfbfb0ad-3280-4a18-9065-396630f3e286/volume-subpaths/homepage-config/homepage/7",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/longhorn/pvc-b51eddfd-6adf-45ee-b041-9dbd16c75aad",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/cd810bab318eec552d2953d8265e61bdfd17c7cf7bda710c507bf73a884e4bfc/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "28e553aa-54d3-4318-a2ef-74717de2ed40"
+        },
+        {
+            "device": "/dev/longhorn/pvc-69a201a8-2ea5-4339-a15b-05d32dcf468e",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/63ab90f724b8874513a7fe7926970428d67a6677e3628ff9577ffc1c6868f2a9/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "f81f4563-9957-4afc-952c-268dc397160e"
+        },
+        {
+            "device": "/dev/longhorn/pvc-6d0d684e-52b3-45db-83b6-90d02baf5dd7",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/b6efdec90d3d13f2301bb52545dd4dfbcbd43554be4bde035f6a18c5b8a66954/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "32133a02-4a28-4bb1-b3f0-8518541b7f75"
+        },
+        {
+            "device": "/dev/longhorn/pvc-90941598-ab74-447e-87c9-e2a72c546199",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/dc0958d3c941967afe76433e09ec3a43385a328983e555933477a90869fbdf88/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "fca53af4-b5dc-4f9c-b312-ff9ef89764e8"
+        },
+        {
+            "device": "/dev/longhorn/pvc-c7d815d5-c29f-4c39-9ba7-7750870625ba",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/187638a2-cba7-469b-9a11-44b5252e6709/volumes/kubernetes.io~csi/pvc-c7d815d5-c29f-4c39-9ba7-7750870625ba/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "d64c8753-ec24-43c6-afb5-a499f535f2fb"
+        },
+        {
+            "device": "/dev/longhorn/pvc-1d93dc5e-2c98-427e-816e-934f1724ae2e",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/005c603ac8b3ed1a991dd1ca448b87ee0830c841b778ab5faf6323a7398d53f2/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "50f3b8c7-202d-4840-a48b-0e200c782ebd"
+        },
+        {
+            "device": "/dev/longhorn/pvc-c7d815d5-c29f-4c39-9ba7-7750870625ba",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/440e97f0438b457403369533d30cb7420606005386cba05b5a6376d2418ba9a9/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "d64c8753-ec24-43c6-afb5-a499f535f2fb"
+        },
+        {
+            "device": "/dev/longhorn/pvc-6d0d684e-52b3-45db-83b6-90d02baf5dd7",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/4b48bb67-3fca-4a95-817c-9726b5b5b422/volumes/kubernetes.io~csi/pvc-6d0d684e-52b3-45db-83b6-90d02baf5dd7/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "32133a02-4a28-4bb1-b3f0-8518541b7f75"
+        },
+        {
+            "device": "/dev/longhorn/pvc-1d93dc5e-2c98-427e-816e-934f1724ae2e",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/4103a051-75d6-4534-870d-d13d6b46e3ae/volumes/kubernetes.io~csi/pvc-1d93dc5e-2c98-427e-816e-934f1724ae2e/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "50f3b8c7-202d-4840-a48b-0e200c782ebd"
+        },
+        {
+            "device": "/dev/longhorn/pvc-6d0d684e-52b3-45db-83b6-90d02baf5dd7",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/4b48bb67-3fca-4a95-817c-9726b5b5b422/volume-subpaths/pvc-6d0d684e-52b3-45db-83b6-90d02baf5dd7/postgres/0",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "32133a02-4a28-4bb1-b3f0-8518541b7f75"
+        },
+        {
+            "device": "/dev/longhorn/pvc-90941598-ab74-447e-87c9-e2a72c546199",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/f428cfba-0a2d-432b-9229-379df0889fbd/volumes/kubernetes.io~csi/pvc-90941598-ab74-447e-87c9-e2a72c546199/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "fca53af4-b5dc-4f9c-b312-ff9ef89764e8"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/f428cfba-0a2d-432b-9229-379df0889fbd/volume-subpaths/config/grafana/0",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/f428cfba-0a2d-432b-9229-379df0889fbd/volume-subpaths/sc-dashboard-provider/grafana/4",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/longhorn/pvc-9ca202c6-7ca9-4b80-b3b3-8a4ccef9efa0",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/dffa73c0403fff3ea08daa35171fb539c782ecc27aa52997ea857af666456afb/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "fcd53e71-3004-4a04-96b1-232f33cdbe81"
+        },
+        {
+            "device": "/dev/longhorn/pvc-9ca202c6-7ca9-4b80-b3b3-8a4ccef9efa0",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/87f35419-165d-40cb-99f6-569806d6712c/volumes/kubernetes.io~csi/pvc-9ca202c6-7ca9-4b80-b3b3-8a4ccef9efa0/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "fcd53e71-3004-4a04-96b1-232f33cdbe81"
+        },
+        {
+            "device": "/dev/longhorn/pvc-9ca202c6-7ca9-4b80-b3b3-8a4ccef9efa0",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/87f35419-165d-40cb-99f6-569806d6712c/volume-subpaths/pvc-9ca202c6-7ca9-4b80-b3b3-8a4ccef9efa0/prometheus/2",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "fcd53e71-3004-4a04-96b1-232f33cdbe81"
+        },
+        {
+            "device": "/dev/longhorn/pvc-46385f72-4e59-49b0-9197-8a47ee6e96c4",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/6ca8bb621e12ba2ab42586cf9755b88fd50a9719a06a8c3cdf05b1615780a8fe/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "5ef87f5d-605c-42d3-b333-0b72315ceabf"
+        },
+        {
+            "device": "/dev/longhorn/pvc-46385f72-4e59-49b0-9197-8a47ee6e96c4",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/466cd7f5-814c-4ea6-a658-6d0e488e5420/volumes/kubernetes.io~csi/pvc-46385f72-4e59-49b0-9197-8a47ee6e96c4/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "5ef87f5d-605c-42d3-b333-0b72315ceabf"
+        },
+        {
+            "device": "/dev/longhorn/pvc-b51eddfd-6adf-45ee-b041-9dbd16c75aad",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/433b4b5d-3e17-4454-b1ec-07d79f159c8f/volumes/kubernetes.io~csi/pvc-b51eddfd-6adf-45ee-b041-9dbd16c75aad/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "28e553aa-54d3-4318-a2ef-74717de2ed40"
+        },
+        {
+            "device": "/dev/longhorn/pvc-69a201a8-2ea5-4339-a15b-05d32dcf468e",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/433b4b5d-3e17-4454-b1ec-07d79f159c8f/volumes/kubernetes.io~csi/pvc-69a201a8-2ea5-4339-a15b-05d32dcf468e/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "f81f4563-9957-4afc-952c-268dc397160e"
+        },
+        {
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/433b4b5d-3e17-4454-b1ec-07d79f159c8f/volume-subpaths/pihole-custom-dns/pihole/2",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "uuid": "c1e5e02c-c563-4aa6-bee3-6113d9c869e4"
+        },
+        {
+            "device": "/dev/longhorn/pvc-65a41a38-eb4d-48bf-8431-e6e6e4220edd",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/87ec60fcba1e2b9c93bfe0f792c384e08ff0fa525169096114582c5c7cf4c645/globalmount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "N/A"
+        },
+        {
+            "device": "/dev/longhorn/pvc-65a41a38-eb4d-48bf-8431-e6e6e4220edd",
+            "dump": 0,
+            "fstype": "ext4",
+            "mount": "/var/lib/kubelet/pods/8efef0fe-ea18-433c-9849-042d9f490f82/volumes/kubernetes.io~csi/pvc-65a41a38-eb4d-48bf-8431-e6e6e4220edd/mount",
+            "options": "rw,relatime",
+            "passno": 0,
+            "uuid": "N/A"
+        }
+    ],
+    "network": {
+        "default_ipv4": {
+            "address": "192.168.4.82",
+            "alias": "enp3s0",
+            "broadcast": "",
+            "gateway": "192.168.4.1",
+            "interface": "enp3s0",
+            "macaddress": "78:24:af:46:c0:c9",
+            "mtu": 1500,
+            "netmask": "255.255.255.0",
+            "network": "192.168.4.0",
+            "prefix": "24",
+            "type": "ether"
+        },
+        "fqdn": "localhost",
+        "hostname": "babbage",
+        "interfaces": [
+            "veth27a95183",
+            "veth335c2281",
+            "veth7bd82ad7",
+            "veth5106c321",
+            "vethad7bd901",
+            "veth4a81d033",
+            "veth65de365f",
+            "cni0",
+            "veth2ece1a31",
+            "veth78b3ca8a",
+            "veth53dd340b",
+            "vethaa2ed2bb",
+            "veth17c7c1ad",
+            "vethf36e597c",
+            "veth354e673e",
+            "vethc986124d",
+            "vethb7fcbd48",
+            "vethaecece7b",
+            "veth96b8f417",
+            "flannel.1",
+            "vetha46beed7",
+            "veth41a73283",
+            "veth48c5905f",
+            "veth18ddef88",
+            "veth1e098567",
+            "veth3a5b4a52",
+            "vethc89fb941",
+            "veth3bc0b85d",
+            "lo",
+            "tailscale0",
+            "vethb0ef6f28",
+            "veth75fa8fc7",
+            "veth7e3c3dfb",
+            "veth14f8ff32",
+            "veth7a30affc",
+            "veth215c5127",
+            "vethae05dfd6",
+            "vethe4e56045",
+            "veth81b87c57",
+            "veth76529a70",
+            "veth88b27f8b",
+            "wlp6s0",
+            "veth761984b2",
+            "veth3e891a0e",
+            "enp3s0",
+            "veth3376afbc",
+            "veth11bb518a",
+            "veth6be6a193",
+            "veth61d761cb",
+            "veth7d1d735f",
+            "vethe81c11e1",
+            "veth5ae27f55",
+            "vethdec565cc",
+            "veth9f640626",
+            "vethc87d9a75",
+            "veth19dd8f18",
+            "vethfb7df7b5",
+            "veth7d678e53",
+            "veth0abdf918"
+        ]
+    },
+    "notes": [
+        "FQDN localhost does not match hostname babbage; check the 127.0.1.1 line in /etc/hosts"
+    ],
+    "os": {
+        "architecture": "x86_64",
+        "distribution": "Ubuntu",
+        "kernel": "6.8.0-155-generic",
+        "release": "noble",
+        "version": "24.04"
+    },
+    "storage": {
+        "available_gb": 905.8,
+        "backing_mount": "/mnt/storage",
+        "device": "/dev/sdb",
+        "fstype": "ext4",
+        "longhorn_dir": true,
+        "path": "/mnt/storage",
+        "size_gb": 983.4,
+        "state": "separate_drive"
+    },
+    "timestamp": "2026-12-15T06:07:51Z"
+}

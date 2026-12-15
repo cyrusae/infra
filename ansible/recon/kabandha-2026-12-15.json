@@ -1,0 +1,322 @@
+{
+    "block_devices": {
+        "dm-0": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "dm-name-ubuntu--vg-ubuntu--lv",
+                    "dm-uuid-LVM-zrTY7E0uuNSeDZVMDiE4Dd0Y2RxzoY8JjfnzZ22DfXPERuIcBl0hOiTMRT5Em7Uv"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [],
+                "uuids": [
+                    "af5607d7-a2c9-4ff5-9762-2c4806242680"
+                ]
+            },
+            "model": null,
+            "partitions": {},
+            "removable": "0",
+            "rotational": "0",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "",
+            "sectors": 993812480,
+            "sectorsize": "512",
+            "size": "473.89 GB",
+            "support_discard": "512",
+            "vendor": null,
+            "virtual": 1
+        },
+        "sda": {
+            "holders": [],
+            "host": "SATA controller: Intel Corporation Sunrise Point-LP SATA Controller [AHCI mode] (rev 21)",
+            "links": {
+                "ids": [
+                    "ata-SSD_512GB_AA000000000000000573",
+                    "scsi-0ATA_SSD_512GB_AA000000000000000573",
+                    "scsi-1ATA_SSD_512GB_AA000000000000000573",
+                    "scsi-SATA_SSD_512GB_AA000000000000000573"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "pci-0000:00:17.0-ata-2",
+                    "pci-0000:00:17.0-ata-2.0"
+                ],
+                "uuids": []
+            },
+            "model": "SSD 512GB",
+            "partitions": {
+                "sda1": {
+                    "holders": [],
+                    "links": {
+                        "ids": [
+                            "ata-SSD_512GB_AA000000000000000573-part1",
+                            "scsi-0ATA_SSD_512GB_AA000000000000000573-part1",
+                            "scsi-1ATA_SSD_512GB_AA000000000000000573-part1",
+                            "scsi-SATA_SSD_512GB_AA000000000000000573-part1"
+                        ],
+                        "labels": [],
+                        "masters": [],
+                        "paths": [
+                            "pci-0000:00:17.0-ata-2-part1",
+                            "pci-0000:00:17.0-ata-2.0-part1"
+                        ],
+                        "uuids": [
+                            "2416-481C"
+                        ]
+                    },
+                    "sectors": 2201600,
+                    "sectorsize": 512,
+                    "size": "1.05 GB",
+                    "start": "2048",
+                    "uuid": "2416-481C"
+                },
+                "sda2": {
+                    "holders": [],
+                    "links": {
+                        "ids": [
+                            "ata-SSD_512GB_AA000000000000000573-part2",
+                            "scsi-0ATA_SSD_512GB_AA000000000000000573-part2",
+                            "scsi-1ATA_SSD_512GB_AA000000000000000573-part2",
+                            "scsi-SATA_SSD_512GB_AA000000000000000573-part2"
+                        ],
+                        "labels": [],
+                        "masters": [],
+                        "paths": [
+                            "pci-0000:00:17.0-ata-2-part2",
+                            "pci-0000:00:17.0-ata-2.0-part2"
+                        ],
+                        "uuids": [
+                            "07ad7af6-8b21-4207-9d36-e888099ed1a0"
+                        ]
+                    },
+                    "sectors": 4194304,
+                    "sectorsize": 512,
+                    "size": "2.00 GB",
+                    "start": "2203648",
+                    "uuid": "07ad7af6-8b21-4207-9d36-e888099ed1a0"
+                },
+                "sda3": {
+                    "holders": [
+                        "ubuntu--vg-ubuntu--lv"
+                    ],
+                    "links": {
+                        "ids": [
+                            "ata-SSD_512GB_AA000000000000000573-part3",
+                            "lvm-pv-uuid-dr5Lhi-7jnf-o6aB-Z1PK-DjOt-f6gc-QiPY6j",
+                            "scsi-0ATA_SSD_512GB_AA000000000000000573-part3",
+                            "scsi-1ATA_SSD_512GB_AA000000000000000573-part3",
+                            "scsi-SATA_SSD_512GB_AA000000000000000573-part3"
+                        ],
+                        "labels": [],
+                        "masters": [
+                            "dm-0"
+                        ],
+                        "paths": [
+                            "pci-0000:00:17.0-ata-2-part3",
+                            "pci-0000:00:17.0-ata-2.0-part3"
+                        ],
+                        "uuids": []
+                    },
+                    "sectors": 993814528,
+                    "sectorsize": 512,
+                    "size": "473.89 GB",
+                    "start": "6397952",
+                    "uuid": null
+                }
+            },
+            "removable": "0",
+            "rotational": "0",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 1000215216,
+            "sectorsize": "512",
+            "size": "476.94 GB",
+            "support_discard": "512",
+            "vendor": "ATA",
+            "virtual": 1
+        },
+        "sdb": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "scsi-1IET_00010001",
+                    "scsi-33000000100000001",
+                    "scsi-360000000000000000e00000000010001",
+                    "scsi-SIET_VIRTUAL-DISK_beaf11",
+                    "wwn-0x60000000000000000e00000000010001"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "ip-10.42.1.9:3260-iscsi-iqn.2019-10.io.longhorn:pvc-87cd82f2-4a7f-405a-87d5-5ed15f11e7d1-lun-1"
+                ],
+                "uuids": []
+            },
+            "model": "VIRTUAL-DISK",
+            "partitions": {},
+            "removable": "0",
+            "rotational": "1",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "mq-deadline",
+            "sectors": 10485760,
+            "sectorsize": "512",
+            "size": "5.00 GB",
+            "support_discard": "512",
+            "vendor": "IET",
+            "virtual": 1,
+            "wwn": "0x60000000000000000e00000000010001"
+        }
+    },
+    "cpu": {
+        "cores_per_socket": 2,
+        "model": "Intel(R) Core(TM) i5-8210Y CPU @ 1.60GHz",
+        "physical_cores": 2,
+        "sockets": 1,
+        "threads_per_core": 2,
+        "vcpus": 4
+    },
+    "gpu": {
+        "lspci_available": true,
+        "nvidia": [],
+        "nvidia_smi": "not installed",
+        "pci_devices": [
+            "00:02.0 VGA compatible controller [0300]: Intel Corporation UHD Graphics 617 [8086:87c0] (rev 02)"
+        ]
+    },
+    "hostname": "kabandha",
+    "inventory_name": "kabandha",
+    "isolcpus": {
+        "active": null,
+        "requested": null
+    },
+    "kernel_cmdline": "BOOT_IMAGE=/vmlinuz-6.8.0-155-generic root=/dev/mapper/ubuntu--vg-ubuntu--lv ro consoleblank=0",
+    "memory": {
+        "available_mb": 15400,
+        "swap_total_mb": 4095,
+        "total_mb": 15873
+    },
+    "mounts": [
+        {
+            "block_available": 110808900,
+            "block_size": 4096,
+            "block_total": 121995798,
+            "block_used": 11186898,
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 30802915,
+            "inode_total": 31064064,
+            "inode_used": 261149,
+            "mount": "/",
+            "options": "rw,relatime",
+            "passno": 0,
+            "size_available": 453873254400,
+            "size_total": 499694788608,
+            "uuid": "af5607d7-a2c9-4ff5-9762-2c4806242680"
+        },
+        {
+            "block_available": 110808900,
+            "block_size": 4096,
+            "block_total": 121995798,
+            "block_used": 11186898,
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 30802915,
+            "inode_total": 31064064,
+            "inode_used": 261149,
+            "mount": "/mnt/storage",
+            "options": "rw,relatime,bind",
+            "passno": 0,
+            "size_available": 453873254400,
+            "size_total": 499694788608,
+            "uuid": "af5607d7-a2c9-4ff5-9762-2c4806242680"
+        },
+        {
+            "block_available": 416375,
+            "block_size": 4096,
+            "block_total": 498138,
+            "block_used": 81763,
+            "device": "/dev/sda2",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 130759,
+            "inode_total": 131072,
+            "inode_used": 313,
+            "mount": "/boot",
+            "options": "rw,relatime",
+            "passno": 0,
+            "size_available": 1705472000,
+            "size_total": 2040373248,
+            "uuid": "07ad7af6-8b21-4207-9d36-e888099ed1a0"
+        },
+        {
+            "block_available": 273085,
+            "block_size": 4096,
+            "block_total": 274657,
+            "block_used": 1572,
+            "device": "/dev/sda1",
+            "dump": 0,
+            "fstype": "vfat",
+            "inode_available": 0,
+            "inode_total": 0,
+            "inode_used": 0,
+            "mount": "/boot/efi",
+            "options": "rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro",
+            "passno": 0,
+            "size_available": 1118556160,
+            "size_total": 1124995072,
+            "uuid": "2416-481C"
+        }
+    ],
+    "network": {
+        "default_ipv4": {
+            "address": "192.168.4.28",
+            "alias": "wlp1s0",
+            "broadcast": "192.168.4.255",
+            "gateway": "192.168.4.1",
+            "interface": "wlp1s0",
+            "macaddress": "a8:96:09:58:c8:e8",
+            "mtu": 1500,
+            "netmask": "255.255.255.0",
+            "network": "192.168.4.0",
+            "prefix": "24",
+            "type": "ether"
+        },
+        "fqdn": "homelab-node",
+        "hostname": "kabandha",
+        "interfaces": [
+            "lo",
+            "tailscale0",
+            "wlp1s0"
+        ]
+    },
+    "notes": [
+        "FQDN homelab-node does not match hostname kabandha; check the 127.0.1.1 line in /etc/hosts"
+    ],
+    "os": {
+        "architecture": "x86_64",
+        "distribution": "Ubuntu",
+        "kernel": "6.8.0-155-generic",
+        "release": "noble",
+        "version": "24.04"
+    },
+    "storage": {
+        "available_gb": 453.9,
+        "backing_mount": "/mnt/storage",
+        "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+        "fstype": "ext4",
+        "longhorn_dir": false,
+        "path": "/mnt/storage",
+        "size_gb": 499.7,
+        "state": "separate_drive"
+    },
+    "timestamp": "2026-12-15T06:07:51Z"
+}
