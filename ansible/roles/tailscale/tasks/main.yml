@@ -63,46 +63,45 @@
     tailscale_connected: "{{ (tailscale_status.stdout | from_json).BackendState == 'Running' }}"
   when: tailscale_status.stdout | default('') | length > 0
 
-# Build the tailscale up flags dynamically based on host role.
+# Build the tailscale up flags based on host role.
 # All nodes: advertise subnet routes.
-# Babbage only: also advertise as exit node.
-
-# FIX: no-changed-when
-# Previously: ansible.builtin.command with no changed_when, so Ansible always
-# reported "changed" even on repeat runs where nothing actually changed.
-# The right answer here is changed_when: true -- this task genuinely does change
-# state (connects to the tailnet) but ONLY runs when tailscale_connected is false,
-# so it accurately represents "yes, I changed something" on the runs it executes.
-# It will never run on subsequent plays once the node is connected.
-- name: Bring up Tailscale (with exit node)
+# Babbage only: also advertise as exit node (tailscale_exit_node: true).
+#
+# changed_when: true -- this genuinely connects the node to the tailnet, and it
+# only runs when tailscale_connected is false, so it never runs again once joined.
+#
+# no_log: the command line holds the auth key, and Ansible prints the whole
+# command when it fails. The next task reports the error without the key.
+- name: Bring up Tailscale
   ansible.builtin.command: >
     tailscale up
     --authkey={{ tailscale_authkey }}
     --advertise-routes={{ tailscale_subnet }}
-    --advertise-exit-node
+    {{ '--advertise-exit-node' if (tailscale_exit_node | default(false) | bool) else '' }}
     --accept-dns=false
     --accept-routes=true
   become: true
+  register: tailscale_up
   changed_when: true
+  failed_when: false
+  no_log: true
   when:
     - not ansible_check_mode
     - not (tailscale_connected | default(false) | bool)
-    - tailscale_exit_node | default(false)
   # --accept-dns=false: see "Keep Tailscale DNS off" below.
 
-- name: Bring up Tailscale (subnet routes only)
-  ansible.builtin.command: >
-    tailscale up
-    --authkey={{ tailscale_authkey }}
-    --advertise-routes={{ tailscale_subnet }}
-    --accept-dns=false
-    --accept-routes=true
-  become: true
-  changed_when: true
+# tailscale's own messages don't echo the key. "invalid key" here usually means
+# the key in vault.yml expired or was a one-off that's been used: make a new one
+# in the admin console (Settings -> Keys), or run `sudo tailscale up ...` on the
+# node by hand and rerun -- this role skips `up` once the node is connected.
+- name: Report a failed tailscale up (without the auth key)
+  ansible.builtin.fail:
+    msg: >-
+      tailscale up exited {{ tailscale_up.rc }}:
+      {{ tailscale_up.stderr | default('') | replace(tailscale_authkey, '<authkey>') }}
   when:
-    - not ansible_check_mode
-    - not (tailscale_connected | default(false) | bool)
-    - not (tailscale_exit_node | default(false))
+    - tailscale_up is not skipped
+    - tailscale_up.rc | default(0) != 0
 
 # Cluster nodes never take the tailnet's DNS. The tailnet hands out the
 # Pi-holes, which run in this cluster, so a node using them would need its own
