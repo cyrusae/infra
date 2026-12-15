@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: longhorn-ui-basic-auth
+  namespace: longhorn-system
+spec:
+  encryptedData:
+    users: AgC3dEmLw5F6F7Y5uDmYv/tiBLLhaW3QOcRgambCyipPkEmb7IxhY8GXLv7Mjhka2cPNiot6GMkB+Ypz2qR2FtpljNDGYf7fwn+8lq0rgMO5SIcdPp+ovqJon/rOgc1Rs2FaTz3fnBH4jagZJTIA42KNno8sklLtob/HIooSKNvKNcm6omrsGuTXE9MHr4Zy+g71iD6b7Rvz4a6RxZZBtYceEnQa5V+lK2cVgi3gQ30L+4edZUG92rzVSPSa+lv1mL3zU766Qi4Iy9WXLRv8k459KVojvgUvXkZssTW4Yg8abJO1QCMLX7YE1G3AH72ohkc72DANnVI+r8ewpemyrGbxj9DdFxLP1Rzg8nsykvOC/CG0Nx6sy7JXI8e9TdqjQtgUnvyLvc9sW8E1cUGkBpAiCyEWMS72dV005vnhUmKg1+gydIobnhUHx4+eaJ/E0ukbZKpYwHb13GxQ5mFE/ZmFh7IXTl/h8DlX2b7dKow5SzZYt1FbsgCCheh/jnCGKj/ZfcnchDMVg+B/ATn7q0MnQzneGAMtFoR44L+OvAihSWxbtX99PZTgRXgnTXxY94UMudMwxzRg60q/ZSIrf96eK9GwpIEPrkXi0rq9Zo71fyX/k2pduo5tClWxE851YLC1Ss6CU7ECuE6kOwtRgZs3SjQ1uSm7WRzezRAY53iSuj4EXy7ABi0ASIODtAJFWROhvu/61DjI7KZV0b/e8e8le8Cs5PQ5kz4jayBI71w3ACLucuZqAjF2p9Mq2mRu7uuymPvTxrcUKrjjZqFju+z3cqcI
+  template:
+    metadata:
+      name: longhorn-ui-basic-auth
+      namespace: longhorn-system
