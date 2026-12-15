@@ -1,0 +1,6 @@
+---
+# roles/tailscale/defaults/main.yml
+# A node is a subnet router when it's in the [tailscale_subnet_routers]
+# inventory group (inventory/hosts.ini). Set this in host_vars only to
+# override the group for one host.
+tailscale_subnet_router: "{{ inventory_hostname in (groups['tailscale_subnet_routers'] | default([])) }}"

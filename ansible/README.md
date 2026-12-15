@@ -31,7 +31,7 @@ ansible/
 ├── site-k3s.yml                      # Layer 2: K3s bootstrap (run second)
 │
 ├── inventory/
-│   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes
+│   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes, k3s_*, kiosk, tailscale_subnet_routers
 │   └── host_vars/
 │       ├── babbage.yml               # isolcpus, node_ip, tailscale_hostname, tailscale_exit_node
 │       └── kabandha.yml              # node_ip, tailscale_hostname
@@ -64,7 +64,8 @@ ansible/
     │   └── handlers/main.yml
     │
     ├── tailscale/
-    │   ├── tasks/main.yml            # install, bring up with subnet routes; Tailscale DNS off on every node; exit node on Babbage
+    │   ├── defaults/main.yml         # tailscale_subnet_router: true for hosts in [tailscale_subnet_routers]
+    │   ├── tasks/main.yml            # install, bring up; subnet routes only on [tailscale_subnet_routers]; accept-routes and Tailscale DNS off everywhere; exit node on Babbage
     │   └── handlers/main.yml
     │
     ├── k3s_primary/
@@ -244,11 +245,13 @@ export KUBECONFIG=~/.kube/config-babbage
 kubectl get nodes
 ```
 
-Route advertisement and exit node capability also need to be approved in the Tailscale admin console after first run — Ansible brings Tailscale up but can't approve routes on your behalf:
+Subnet routers are the hosts in `[tailscale_subnet_routers]` in `inventory/hosts.ini` (Babbage and Aida). They advertise `tailscale_subnet` so tailnet devices away from home can reach the LAN; every other node advertises nothing, and no node accepts routes. To change who routes, move a host in or out of that group and rerun `site.yml`.
+
+Route advertisement and exit node capability also need to be approved in the Tailscale admin console whenever a node starts advertising — Ansible brings Tailscale up but can't approve routes on your behalf. When a node stops advertising, its old route shows as "no longer advertised" there; untick it in the same dialog:
 
 ```text
 https://login.tailscale.com/admin/machines
-Machines → ... → Edit route settings → approve subnet routes + exit node (Babbage only)
+Machines → ... → Edit route settings → approve subnet routes (subnet routers) + exit node (Babbage only)
 ```
 
 ### What comes next
