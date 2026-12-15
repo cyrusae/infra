@@ -3,6 +3,7 @@
 # Run AFTER site.yml has completed on all nodes.
 # Output: Babbage plus any [k3s_control] hosts as control plane (etcd),
 #         [k3s_agents] hosts as workers.
+#         Control-plane servers also get the flux CLI and ~/.kube/config (Play 5).
 #
 # Usage:
 #   ansible-playbook -i inventory/hosts.ini site-k3s.yml --ask-vault-pass
@@ -137,3 +138,19 @@
           journalctl -u k3s on the missing node. A stale member from a dead node
           must be removed with etcdctl member remove.
         success_msg: "etcd membership matches the inventory."
+
+# -------------------------------------------------------
+# Play 5: Cluster command line on control-plane servers
+# Pinned flux CLI (flux_version) and a copy of the admin kubeconfig at the
+# login user's ~/.kube/config, so flux and kubectl work over SSH without sudo.
+# Servers only: agents have no admin kubeconfig.
+# Just this play, on one node:
+#   ansible-playbook -i inventory/hosts.ini site-k3s.yml --limit babbage --tags k3s_cli --ask-vault-pass
+# -------------------------------------------------------
+- name: Cluster CLI on control-plane servers
+  hosts: babbage:k3s_control
+  gather_facts: true
+  tags: k3s_cli
+
+  roles:
+    - k3s_cli

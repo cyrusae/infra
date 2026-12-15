@@ -1,0 +1,99 @@
+---
+# roles/k3s_cli/tasks/main.yml
+# Cluster command line for the login user on control-plane servers
+# (Babbage + [k3s_control]): `flux` and `kubectl` work over SSH without sudo,
+# from Ariel, a phone, or anything else on the tailnet.
+#
+# Servers only. Agents have no admin kubeconfig, so flux there couldn't
+# reach the cluster.
+#
+# kubectl on a k3s server is k3s's own wrapper. When KUBECONFIG is unset it
+# reads /etc/rancher/k3s/k3s.yaml (root-only) and ignores ~/.kube/config.
+# The dotfiles' .zshrc exports KUBECONFIG=~/.kube/config, so an interactive
+# zsh login gets the copy below. flux reads ~/.kube/config either way.
+
+# --- Flux CLI -----------------------------------------------------------------
+# Same layout as etcdctl: a versioned binary plus a symlink, so bumping
+# flux_version installs the new one on the next run. The tarball is checked
+# against the release's own checksums file before it's unpacked.
+- name: Install the Flux CLI (pinned to flux_version)
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      tmp=$(mktemp -d)
+      trap 'rm -rf "$tmp"' EXIT
+      cd "$tmp"
+      base=https://github.com/fluxcd/flux2/releases/download/{{ flux_version }}
+      tarball=flux_{{ k3s_cli_flux_semver }}_linux_amd64.tar.gz
+      sums=flux_{{ k3s_cli_flux_semver }}_checksums.txt
+      curl -fsSLO "$base/$tarball"
+      curl -fsSLO "$base/$sums"
+      grep " $tarball\$" "$sums" | sha256sum --check --strict -
+      tar xzf "$tarball" flux
+      install -m 0755 flux /usr/local/bin/flux-{{ flux_version }}
+      ln -sfn /usr/local/bin/flux-{{ flux_version }} /usr/local/bin/flux
+    executable: /bin/bash
+    creates: /usr/local/bin/flux-{{ flux_version }}
+  vars:
+    k3s_cli_flux_semver: "{{ flux_version | regex_replace('^v', '') }}"   # asset names drop the v
+  become: true
+
+# --- kubeconfig for the login user --------------------------------------------
+- name: Check for the k3s admin kubeconfig
+  ansible.builtin.stat:
+    path: /etc/rancher/k3s/k3s.yaml
+  become: true
+  register: k3s_cli_admin_kubeconfig
+
+- name: Say why there's no kubeconfig to copy
+  ansible.builtin.debug:
+    msg: >-
+      /etc/rancher/k3s/k3s.yaml doesn't exist on {{ inventory_hostname }}, so
+      k3s isn't running as a server here yet. Skipping ~/.kube/config.
+  when: not k3s_cli_admin_kubeconfig.stat.exists
+
+- name: Create ~/.kube
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/.kube"
+    state: directory
+    mode: "0700"
+  register: k3s_cli_kube_dir
+  when: k3s_cli_admin_kubeconfig.stat.exists
+
+# Copied on every run, so a cert rotation or reinstall reaches ~/.kube/config
+# the next time this role runs. Server stays https://127.0.0.1:6443, which is
+# right on the node itself. backup: an older ~/.kube/config that differs is
+# kept next to it with a timestamp. diff: false keeps the client key out of
+# --diff output.
+- name: Copy the k3s admin kubeconfig to ~/.kube/config
+  ansible.builtin.copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "{{ ansible_facts['env']['HOME'] }}/.kube/config"
+    remote_src: true
+    owner: "{{ ansible_facts['user_id'] }}"
+    group: "{{ ansible_facts['user_gid'] }}"
+    mode: "0600"
+    backup: true
+  become: true
+  diff: false
+  when:
+    - k3s_cli_admin_kubeconfig.stat.exists
+    # --check doesn't create ~/.kube, and copy can't plan into a missing directory.
+    - not (ansible_check_mode and k3s_cli_kube_dir is changed)
+
+# --- Smoke test ---------------------------------------------------------------
+# Runs as the login user, no sudo: proves the kubeconfig works and shows the
+# CLI next to the controller versions. They should match (see flux_version).
+- name: Run flux version as the login user
+  ansible.builtin.command: /usr/local/bin/flux version
+  register: k3s_cli_flux_version
+  changed_when: false
+  failed_when: false
+  when:
+    - not ansible_check_mode   # binary and kubeconfig may not exist yet under --check
+    - k3s_cli_admin_kubeconfig.stat.exists
+
+- name: Show Flux CLI and controller versions
+  ansible.builtin.debug:
+    msg: "{{ k3s_cli_flux_version.stdout_lines + k3s_cli_flux_version.stderr_lines }}"
+  when: k3s_cli_flux_version.stdout_lines is defined
