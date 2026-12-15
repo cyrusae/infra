@@ -50,12 +50,12 @@ ansible/
     ├── k3s_primary/
     │   ├── tasks/main.yml            # install with cluster-init, fetch token, verify SANs
     │   └── templates/
-    │       └── k3s-config.yaml.j2   # cluster-init, node-ip, tls-san, disable traefik
+    │       └── k3s-config.yaml.j2   # cluster-init, node-ip, tls-san, disable traefik + servicelb
     │
     └── k3s_secondary/
         ├── tasks/main.yml            # join cluster using token from primary hostvars
         └── templates/
-            └── k3s-config.yaml.j2   # server, token, node-ip, tls-san, disable traefik
+            └── k3s-config.yaml.j2   # server, token, node-ip, tls-san, disable traefik + servicelb
 ```
 
 To use Ansible:
