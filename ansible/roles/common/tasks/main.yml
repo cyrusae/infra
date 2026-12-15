@@ -443,6 +443,7 @@
       fs.file-max = 2097152
       net.ipv4.ip_forward = 1
       net.ipv6.conf.all.forwarding = 1
+  become: true
   tags: sysctl
 
 - name: Set file descriptor limits
@@ -452,6 +453,7 @@
   loop:
     - "* soft nofile 65536"
     - "* hard nofile 65536"
+  become: true
   tags: sysctl
 
 - name: Apply sysctl settings
