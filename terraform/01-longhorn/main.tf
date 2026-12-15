@@ -32,9 +32,11 @@ resource "helm_release" "longhorn" {
     value = var.default_data_path
   },
 
-  # Longhorn UI is exposed via Traefik Ingress (see traefik/ module).
-  # We disable the default Longhorn frontend service here to avoid ambiguity.
-  ### (Why? Why does that avoid ambiguity and how?)
+  # The chart's own Ingress stays off. The UI's Ingress, its basic-auth
+  # Middleware and the sealed password live together in Flux, in
+  # infrastructure/longhorn-ui/. This only turns off the chart's Ingress;
+  # the longhorn-frontend Service is still created and is what that Ingress
+  # points at.
   {
     name  = "ingress.enabled"
     value = "false"

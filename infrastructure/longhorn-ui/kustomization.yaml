@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Ingress and login for the Longhorn UI at longhorn.dawnfire.casa.
+# Longhorn itself stays in Terraform (terraform/01-longhorn). So does the
+# longhorn-system namespace: there is deliberately no Namespace object here,
+# because clusters/babbage/longhorn-ui.yaml prunes, and pruning a Namespace
+# would delete every Longhorn object in it.
+namespace: longhorn-system
+
+resources:
+  - middleware.yaml
+  - ingress.yaml
+  # Sealed on Ariel, see README.md. Listed before the file exists on purpose:
+  # until it's committed, the Flux build fails and nothing here is applied,
+  # so the UI can't go up without its login.
+  - longhorn-ui-basic-auth.sealed.yaml
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: longhorn-ui-ingress
+      app.kubernetes.io/managed-by: flux
