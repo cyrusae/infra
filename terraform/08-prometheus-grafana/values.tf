@@ -40,6 +40,30 @@ locals {
       }
       prometheusSpec = {
         retention = var.prometheus_retention
+
+        # OTLP intake (telemetry plan, gate G2). Alloy forwards OTLP metrics
+        # to /api/v1/otlp/v1/metrics; Prometheus stores them like scraped ones.
+        enableOTLPReceiver = true
+        otlp = {
+          # Copy these resource attributes onto every series as labels, so
+          # queries can filter by namespace/deployment without joining
+          # target_info. Keep this list short: each one is a label.
+          promoteResourceAttributes = [
+            "deployment.environment.name",
+            "k8s.namespace.name",
+            "k8s.deployment.name",
+            "k8s.node.name",
+          ]
+        }
+        # Pushed samples can arrive slightly late or out of order (batching,
+        # retries). Accept up to 30 minutes of that instead of dropping them.
+        tsdb = {
+          outOfOrderTimeWindow = "30m"
+        }
+        # Keep exemplars (a trace_id attached to a metric sample) so Grafana
+        # can jump from a latency spike to the trace once Tempo exists.
+        enableFeatures = ["exemplar-storage"]
+
         storageSpec = {
           volumeClaimTemplate = {
             spec = {

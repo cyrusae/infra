@@ -97,6 +97,12 @@ resource "helm_release" "loki" {
 #       → loki.source.kubernetes (tail pod logs)
 #         → loki.write (push to Loki)
 #
+# Second pipeline, OTLP intake (apps instrumented with OpenTelemetry):
+#   otelcol.receiver.otlp (:4317 gRPC, :4318 HTTP)
+#     → otelcol.processor.k8sattributes (add k8s.* attributes)
+#       → otelcol.processor.batch
+#         → otelcol.exporter.otlphttp (Prometheus's OTLP endpoint)
+#
 # varlog mount is NOT needed for this pipeline — loki.source.kubernetes reads
 # from the Kubernetes API / container runtime directly, not from /var/log on
 # the host. Only needed if you also want node syslog/journal collection (see
@@ -185,8 +191,80 @@ resource "helm_release" "alloy" {
             }
 
             ${var.collect_node_logs ? local.node_log_config : "// Node log collection disabled (var.collect_node_logs = false)"}
+
+            // ── OTLP intake (telemetry plan, gate G1) ────────────────────────
+            // Apps send OTLP to alloy.${var.namespace}.svc.cluster.local:4317 (gRPC)
+            // or :4318 (HTTP). The Service uses internalTrafficPolicy Local, so
+            // each app talks to the Alloy pod on its own node.
+            otelcol.receiver.otlp "default" {
+              grpc {
+                endpoint = "0.0.0.0:4317"
+              }
+              http {
+                endpoint = "0.0.0.0:4318"
+              }
+              output {
+                metrics = [otelcol.processor.k8sattributes.default.input]
+                // traces: wired up once Tempo exists (gate G3). Until then
+                // received spans are dropped here.
+                // logs: apps log JSON to stdout, which the pipeline above
+                // already ships to Loki; OTLP logs would duplicate them.
+              }
+            }
+
+            // Look up the sending pod by its IP and attach k8s.* resource
+            // attributes, so apps don't have to set them themselves.
+            otelcol.processor.k8sattributes "default" {
+              extract {
+                metadata = [
+                  "k8s.namespace.name",
+                  "k8s.pod.name",
+                  "k8s.deployment.name",
+                  "k8s.node.name",
+                ]
+              }
+              output {
+                metrics = [otelcol.processor.batch.default.input]
+              }
+            }
+
+            otelcol.processor.batch "default" {
+              output {
+                metrics = [otelcol.exporter.otlphttp.prometheus.input]
+              }
+            }
+
+            // Prometheus's native OTLP receiver (enableOTLPReceiver in
+            // 08-prometheus-grafana). The exporter appends /v1/metrics.
+            otelcol.exporter.otlphttp "prometheus" {
+              client {
+                endpoint = "http://kube-prometheus-stack-prometheus.${var.namespace}.svc.cluster.local:9090/api/v1/otlp"
+              }
+            }
           ALLOY
         }
+
+        # OTLP ports on the container and the Service.
+        extraPorts = [
+          {
+            name        = "otlp-grpc"
+            port        = 4317
+            targetPort  = 4317
+            protocol    = "TCP"
+            appProtocol = "grpc"
+          },
+          {
+            name       = "otlp-http"
+            port       = 4318
+            targetPort = 4318
+            protocol   = "TCP"
+          },
+        ]
+      }
+
+      # Route each app's OTLP traffic to the Alloy pod on the same node.
+      service = {
+        internalTrafficPolicy = "Local"
       }
 
       # Run as DaemonSet so every node ships its own pod logs
