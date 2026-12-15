@@ -11,9 +11,12 @@ variable "kubeconfig_context" {
 }
 
 variable "chart_version" {
+  # Upgrade one minor at a time: v1.19.x -> v1.20.5 -> v1.21.3.
+  # Apply the intermediate step with -var chart_version=v1.20.5 first
+  # (see terraform/UPGRADES.md). v1.19 went end of life Jul 8, 2026.
   description = "cert-manager Helm chart version."
   type        = string
-  default     = "v1.19.3"
+  default     = "v1.21.3"
 }
 
 variable "namespace" {

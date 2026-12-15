@@ -32,6 +32,13 @@ resource "helm_release" "longhorn" {
     value = "false"
   }]
 
+  # Since 1.12.1 the chart ships internal NetworkPolicies
+  # (networkPolicies.restrictInternalTraffic, default true). k3s enforces
+  # NetworkPolicy, and K3s + Flannel is on Longhorn's validated list. If
+  # Prometheus ever scrapes longhorn-manager on :9500, add a scoped
+  # NetworkPolicy for it: see Longhorn's allow-prometheus-to-longhorn-manager
+  # example.
+
   # Node-level prerequisites (open-iscsi, nfs-client) are Ansible's job (layer1-base).
   # If those aren't present, Longhorn manager pods will fail to start — check node logs.
 }

@@ -11,9 +11,13 @@ variable "kubeconfig_context" {
 }
 
 variable "chart_version" {
+  # Longhorn only upgrades one minor at a time and refuses to skip:
+  # 1.11.x -> 1.12.2 -> 1.13.0. Apply the intermediate step with
+  # -var chart_version=1.12.2 first (see terraform/UPGRADES.md).
+  # 1.13 needs Kubernetes 1.34+, so upgrade k3s first.
   description = "Longhorn Helm chart version."
   type        = string
-  default     = "1.11.1"
+  default     = "1.13.0"
 }
 
 variable "namespace" {

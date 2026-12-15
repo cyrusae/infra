@@ -11,9 +11,11 @@ variable "kubeconfig_context" {
 }
 
 variable "chart_version" {
+  # 43.x runs Traefik Proxy v3.8. Helm does not upgrade CRDs: apply the
+  # chart's CRDs before every major bump (see terraform/UPGRADES.md).
   description = "Traefik Helm chart version."
   type        = string
-  default     = "39.0.6"
+  default     = "43.3.0"
 }
 
 variable "namespace" {
