@@ -40,6 +40,36 @@
   register: tailscale_apt_source
   notify: Update apt cache
 
+# Let unattended-upgrades (installed by roles/common) keep Tailscale current.
+# Ubuntu's own 50unattended-upgrades only allows the -security pocket, so
+# without this the install task below (state: present) leaves every node on
+# whatever version it first got. apt merges Origins-Pattern lists across
+# apt.conf.d files, so this adds to Ubuntu's list rather than replacing it.
+#
+# The pattern matches the Origin and Label fields of Tailscale's Release file
+# (pkgs.tailscale.com/stable/ubuntu/dists/<codename>/Release: both are
+# "Tailscale"). It doesn't name a codename, so it matches the noble repo above
+# and would keep matching if the repo line ever moves to a newer release.
+#
+# An upgrade restarts tailscaled for a few seconds. An SSH session that runs
+# over Tailscale can drop then; mosh reconnects.
+#
+# Check it on a node with:
+#   sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i tailscale
+- name: Let unattended-upgrades install Tailscale updates
+  ansible.builtin.copy:
+    content: |
+      // Managed by Ansible (roles/tailscale). Adds Tailscale's apt repo to the
+      // origins unattended-upgrades may upgrade from.
+      Unattended-Upgrade::Origins-Pattern {
+          "origin=Tailscale,label=Tailscale";
+      };
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-tailscale
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
 # Same dry-run gap as the NVIDIA toolkit in roles/common: --check doesn't
 # write the source, so a node without Tailscale yet would fail here.
 - name: Install Tailscale
