@@ -27,11 +27,20 @@ k3s_primary_host: babbage       # hostname of the --cluster-init node
 k3s_primary_ip: 192.168.4.82    # local IP of the primary (used by agents to join)
 
 # Pinned k3s version. Every node runs this version (agents may be older, never newer).
-# Upgrade path (Dec 2026): v1.35.11+k3s1 -> v1.36.7+k3s1, one minor at a time,
-# `sudo k3s etcd-snapshot save` before each step, then run with -e k3s_allow_upgrade=true.
-# Hold at 1.36 until cert-manager supports 1.37.
+# Upgrade one minor at a time, Babbage first:
+#   site-k3s.yml --limit babbage -e k3s_allow_upgrade=true
+# k3s_primary refuses a pin that skips a minor or goes backwards, saves an etcd
+# snapshot named pre-<version> and copies it to k3s_upgrade_snapshot_dest on the
+# control machine before it runs the installer.
+# Path (checked Dec 14, 2026; runbook in Notion, Homelab > "k3s upgrade: 1.35 to 1.37"):
+#   1.34.x -> v1.35.11+k3s1 -> v1.36.7+k3s1 -> v1.37.3+k3s1
+#   Before 1.36: cert-manager 1.21.x (1.19 and 1.20 stop at Kubernetes 1.35).
+#   Before 1.37: cert-manager 1.22 (unreleased as of Dec 14; 1.21 stops at 1.36),
+#     Flux 2.10.x (2.9 stops at 1.36), and etcdctl_version v3.7.1 (k3s 1.37 bundles etcd 3.7.1).
 k3s_version: "v1.35.11+k3s1"
 k3s_allow_upgrade: false
+k3s_upgrade_snapshot: true                    # set false only if you took and copied a snapshot yourself
+k3s_upgrade_snapshot_dest: "~/k3s-snapshots"  # on the machine running Ansible (Astraeus)
 etcdctl_version: "v3.6.14"   # matches the etcd bundled in k3s 1.35.11 and 1.36.7
 
 # OS patching (common role). Upgrades packages; never reboots on its own.

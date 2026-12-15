@@ -34,9 +34,101 @@
   ansible.builtin.debug:
     msg: "Installed: {{ k3s_primary_installed.stdout_lines | first | default('none') }} / pinned: {{ k3s_version }}"
 
+# --- Upgrade guards (only when an existing install is about to change) ------
+# Kubernetes supports moving up one minor at a time, and k3s can't be
+# downgraded in place. These tasks stop the run before the installer if the
+# pin would skip a minor or go backwards, take an etcd snapshot named for the
+# target version, copy it to the control machine, and list any deprecated APIs
+# the cluster has served. Runbook: Notion, Homelab > "k3s upgrade: 1.35 to 1.37".
+- name: Decide whether this run upgrades K3s
+  ansible.builtin.set_fact:
+    k3s_primary_upgrading: >-
+      {{ k3s_primary_installed.rc == 0
+         and (k3s_allow_upgrade | bool)
+         and k3s_version not in k3s_primary_installed.stdout }}
+
+- name: Refuse to skip a minor version or go backwards
+  ansible.builtin.assert:
+    that:
+      - k3s_primary_pinned_minor | int >= k3s_primary_running_minor | int
+      - (k3s_primary_pinned_minor | int) - (k3s_primary_running_minor | int) <= 1
+    fail_msg: >-
+      {{ inventory_hostname }} runs 1.{{ k3s_primary_running_minor }}, and the pin is
+      {{ k3s_version }}. Upgrades must go up one minor at a time (1.34 -> 1.35 -> 1.36
+      -> 1.37), and k3s can't be downgraded in place. Set k3s_version in
+      group_vars/all/main.yml to the newest patch of the next minor and run again.
+      To go back a version, restore the etcd snapshot taken before the step.
+    success_msg: "Upgrading 1.{{ k3s_primary_running_minor }} -> {{ k3s_version }}: one minor or less."
+  vars:
+    k3s_primary_running_minor: "{{ (k3s_primary_installed.stdout | regex_search('v1[.][0-9]+')).split('.')[1] }}"
+    k3s_primary_pinned_minor: "{{ (k3s_version | regex_search('v1[.][0-9]+')).split('.')[1] }}"
+  when: k3s_primary_upgrading | bool
+
+- name: List deprecated APIs the cluster has served (information only)
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      k3s kubectl get --raw /metrics | grep '^apiserver_requested_deprecated_apis' || true
+    executable: /bin/bash
+  become: true
+  register: k3s_primary_deprecated_apis
+  changed_when: false
+  failed_when: false
+  when: k3s_primary_upgrading | bool
+
+- name: Show deprecated APIs in use
+  ansible.builtin.debug:
+    msg: >-
+      {{ k3s_primary_deprecated_apis.stdout_lines
+         if (k3s_primary_deprecated_apis.stdout | default('') | length > 0)
+         else 'No deprecated API requests recorded since the API server last started.' }}
+  when: k3s_primary_upgrading | bool
+
+- name: Take an etcd snapshot before the upgrade
+  ansible.builtin.command: >-
+    k3s etcd-snapshot save --name pre-{{ k3s_version | replace('+', '-') }}
+  become: true
+  changed_when: true
+  when:
+    - k3s_primary_upgrading | bool
+    - k3s_upgrade_snapshot | default(true) | bool
+
+- name: Find the snapshot just taken
+  ansible.builtin.find:
+    paths: /var/lib/rancher/k3s/server/db/snapshots
+    patterns: "pre-{{ k3s_version | replace('+', '-') }}*"
+  become: true
+  register: k3s_primary_snapshots
+  when:
+    - k3s_primary_upgrading | bool
+    - k3s_upgrade_snapshot | default(true) | bool
+
+- name: Stop if no snapshot was saved
+  ansible.builtin.assert:
+    that: k3s_primary_snapshots.matched | default(0) > 0
+    fail_msg: >-
+      No pre-upgrade snapshot found in /var/lib/rancher/k3s/server/db/snapshots.
+      Not upgrading without one. Check `sudo k3s etcd-snapshot ls`.
+  when:
+    - k3s_primary_upgrading | bool
+    - k3s_upgrade_snapshot | default(true) | bool
+
 # Fresh installs always use the pinned version. An existing install is only
 # upgraded when k3s_allow_upgrade=true (pass -e k3s_allow_upgrade=true), and
 # only after `sudo k3s etcd-snapshot save`. Step one minor at a time.
+
+- name: Copy the snapshot off Babbage, to the control machine
+  ansible.builtin.fetch:
+    src: "{{ (k3s_primary_snapshots.files | sort(attribute='mtime') | last).path }}"
+    dest: "{{ k3s_upgrade_snapshot_dest | default('~/k3s-snapshots') }}/"
+    flat: true
+    validate_checksum: true
+  become: true
+  when:
+    - k3s_primary_upgrading | bool
+    - k3s_upgrade_snapshot | default(true) | bool
+    - k3s_primary_snapshots.matched | default(0) > 0
+
 - name: Install or upgrade K3s (primary control plane, pinned version)
   ansible.builtin.shell:
     cmd: |
@@ -46,9 +138,7 @@
   environment:
     INSTALL_K3S_VERSION: "{{ k3s_version }}"
   become: true
-  when: >-
-    k3s_primary_installed.rc != 0
-    or (k3s_allow_upgrade | bool and k3s_version not in k3s_primary_installed.stdout)
+  when: k3s_primary_installed.rc != 0 or (k3s_primary_upgrading | bool)
   changed_when: true
   # cluster-init and other options come from config.yaml, not CLI flags.
   # This avoids the flag-quoting issues that caused the TLS-SAN cascade in session 8/9.
