@@ -1,14 +1,21 @@
 ---
 # roles/tailscale/tasks/main.yml
-# Installs Tailscale and brings the node up with subnet route advertisement,
-# with Tailscale DNS off (cluster nodes never use the tailnet's Pi-holes).
-# Babbage additionally advertises as an exit node (tailscale_exit_node: true in host_vars).
+# Installs Tailscale and brings the node up, then keeps every joined node's
+# settings in line with the inventory:
+#   - Subnet routers (the [tailscale_subnet_routers] group in inventory/hosts.ini)
+#     advertise tailscale_subnet. Every other node advertises no routes.
+#   - Exit node: only where tailscale_exit_node is true (Babbage, in host_vars).
+#   - No node accepts routes. They all live on 192.168.4.0/24 already, so a
+#     subnet route would only send home traffic the long way through Tailscale.
+#   - Tailscale DNS off (cluster nodes never use the tailnet's Pi-holes).
 #
-# IMPORTANT -- manual step required after first run:
-#   Route advertisement and exit node capability must be approved in the
+# IMPORTANT -- manual step after a node starts advertising something new:
+#   Subnet routes and exit node capability must be approved in the
 #   Tailscale admin console at https://login.tailscale.com/admin/machines
 #   Ansible cannot do this -- it's a Tailscale-side authorization.
-#   For each node: Machines -> ... -> Edit route settings -> approve subnet + exit node.
+#   Machines -> ... -> Edit route settings -> approve subnet / exit node.
+#   When a node stops advertising, its old route shows "no longer advertised"
+#   there; untick it in the same dialog.
 
 # FIX: command-instead-of-module + risky-shell-pipe
 # Previously: ansible.builtin.shell with curl | tee (pipe without pipefail,
@@ -63,10 +70,13 @@
     tailscale_connected: "{{ (tailscale_status.stdout | from_json).BackendState == 'Running' }}"
   when: tailscale_status.stdout | default('') | length > 0
 
-# Build the tailscale up flags based on host role.
-# All nodes: advertise subnet routes.
-# Babbage only: also advertise as exit node (tailscale_exit_node: true).
-#
+# The routes this node should advertise: tailscale_subnet on subnet routers,
+# nothing anywhere else. tailscale_subnet_router comes from the inventory group
+# (see defaults/main.yml).
+- name: Work out which routes this node advertises
+  ansible.builtin.set_fact:
+    tailscale_advertise_routes: "{{ [tailscale_subnet] if (tailscale_subnet_router | bool) else [] }}"
+
 # changed_when: true -- this genuinely connects the node to the tailnet, and it
 # only runs when tailscale_connected is false, so it never runs again once joined.
 #
@@ -76,10 +86,10 @@
   ansible.builtin.command: >
     tailscale up
     --authkey={{ tailscale_authkey }}
-    --advertise-routes={{ tailscale_subnet }}
+    --advertise-routes={{ tailscale_advertise_routes | join(',') }}
     {{ '--advertise-exit-node' if (tailscale_exit_node | default(false) | bool) else '' }}
     --accept-dns=false
-    --accept-routes=true
+    --accept-routes=false
   become: true
   register: tailscale_up
   changed_when: true
@@ -88,7 +98,8 @@
   when:
     - not ansible_check_mode
     - not (tailscale_connected | default(false) | bool)
-  # --accept-dns=false: see "Keep Tailscale DNS off" below.
+  # --accept-dns=false and --accept-routes=false: see "Keep Tailscale settings
+  # in line with the inventory" below.
 
 # tailscale's own messages don't echo the key. "invalid key" here usually means
 # the key in vault.yml expired or was a one-off that's been used: make a new one
@@ -103,12 +114,19 @@
     - tailscale_up is not skipped
     - tailscale_up.rc | default(0) != 0
 
-# Cluster nodes never take the tailnet's DNS. The tailnet hands out the
+# `tailscale up` above only runs on first join, so nodes that joined earlier
+# (or whose inventory group changed since) are brought in line here with
+# `tailscale set`, which changes only the flags it's given.
+#
+# DNS: cluster nodes never take the tailnet's DNS. The tailnet hands out the
 # Pi-holes, which run in this cluster, so a node using them would need its own
 # pods to resolve names at boot. No node needs .ts.net names either: k3s runs
 # on LAN addresses. Phones and laptops on the tailnet keep using the Pi-holes.
-# `tailscale up` above only runs on first join, so set it here for nodes that
-# joined earlier with DNS on.
+#
+# Routes: Tailscale stores an exit node as two advertised routes (0.0.0.0/0
+# and ::/0), so the comparison includes them, and the set command always
+# passes --advertise-exit-node alongside --advertise-routes so Babbage keeps
+# its exit node.
 - name: Read Tailscale preferences
   ansible.builtin.command: tailscale debug prefs
   register: tailscale_prefs
@@ -117,10 +135,29 @@
   become: true
   when: tailscale_connected | default(false) | bool
 
-- name: Keep Tailscale DNS off on cluster nodes
-  ansible.builtin.command: tailscale set --accept-dns=false
+- name: Compare Tailscale settings with the inventory
+  ansible.builtin.set_fact:
+    tailscale_routes_now: >-
+      {{ (tailscale_prefs.stdout | from_json).AdvertiseRoutes | default([], true) | sort }}
+    tailscale_routes_wanted: >-
+      {{ (tailscale_advertise_routes
+          + (['0.0.0.0/0', '::/0'] if (tailscale_exit_node | default(false) | bool) else []))
+         | sort }}
+    tailscale_accepts_routes: "{{ (tailscale_prefs.stdout | from_json).RouteAll | default(false) }}"
+    tailscale_uses_dns: "{{ (tailscale_prefs.stdout | from_json).CorpDNS | default(false) }}"
+  when: tailscale_connected | default(false) | bool
+
+- name: Keep Tailscale settings in line with the inventory
+  ansible.builtin.command: >
+    tailscale set
+    --advertise-routes={{ tailscale_advertise_routes | join(',') }}
+    --advertise-exit-node={{ 'true' if (tailscale_exit_node | default(false) | bool) else 'false' }}
+    --accept-routes=false
+    --accept-dns=false
   become: true
   changed_when: true
   when:
     - tailscale_connected | default(false) | bool
-    - (tailscale_prefs.stdout | from_json).CorpDNS | default(false)
+    - (tailscale_routes_now != tailscale_routes_wanted)
+      or (tailscale_accepts_routes | bool)
+      or (tailscale_uses_dns | bool)

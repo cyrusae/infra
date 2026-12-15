@@ -108,9 +108,10 @@
 # -------------------------------------------------------
 # All nodes: Tailscale installation and bring-up
 # Babbage gets --advertise-exit-node (set in host_vars/babbage.yml)
-# All nodes get --advertise-routes=192.168.4.0/24
+# Only [tailscale_subnet_routers] (hosts.ini) advertise 192.168.4.0/24.
+# No node accepts routes; Tailscale DNS stays off on every node.
 #
-# After running, approve routes and exit node in Tailscale admin console:
+# After a node starts advertising, approve its routes in the Tailscale admin console:
 #   https://login.tailscale.com/admin/machines
 #   Machines -> ... -> Edit route settings
 # -------------------------------------------------------

@@ -12,7 +12,7 @@ ansible/
 ├── site-k3s.yml                      # Layer 2: K3s bootstrap (run second)
 │
 ├── inventory/
-│   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes
+│   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes, k3s_*, kiosk, tailscale_subnet_routers
 │   └── host_vars/
 │       ├── babbage.yml               # isolcpus, node_ip, tailscale_hostname, tailscale_exit_node
 │       └── kabandha.yml              # node_ip, tailscale_hostname
@@ -44,7 +44,8 @@ ansible/
     │   └── handlers/main.yml
     │
     ├── tailscale/
-    │   ├── tasks/main.yml            # install, bring up with subnet routes; Tailscale DNS off on every node; exit node on Babbage
+    │   ├── defaults/main.yml         # tailscale_subnet_router: true for hosts in [tailscale_subnet_routers]
+    │   ├── tasks/main.yml            # install, bring up; subnet routes only on [tailscale_subnet_routers]; accept-routes and Tailscale DNS off everywhere; exit node on Babbage
     │   └── handlers/main.yml
     │
     ├── k3s_primary/
