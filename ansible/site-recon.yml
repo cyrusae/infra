@@ -10,7 +10,8 @@
 #   ansible-playbook -i inventory/hosts.ini site-recon.yml --limit babbage
 #
 # Output: saves a JSON report per node to ./recon/<inventory name>-<date>.json
-# The JSON includes: CPU, RAM, block devices, mounts, /mnt/storage, network,
+# The JSON includes: CPU, RAM, block devices, mounts, /mnt/storage (own drive,
+# folder on the root disk, or missing), network,
 # GPUs (every PCI display device via lspci, plus nvidia-smi detail where the
 # NVIDIA driver is installed), OS details, and a list of notes for anything
 # that looks off.
@@ -74,23 +75,59 @@
             | items2dict
           }}
         recon_mounts: "{{ ansible_facts['mounts'] }}"
-        recon_storage_mount: >-
-          {{
-            ansible_facts['mounts']
-            | selectattr('mount', 'equalto', recon_storage_path)
-            | first
-            | default({})
-          }}
+
+    # /mnt/storage is one of three things. The storage role always creates the
+    # folder, even with no second drive, and Longhorn keeps its default disk in
+    # /mnt/storage/longhorn either way:
+    #   separate_drive  -- its own filesystem is mounted there
+    #   folder          -- a plain folder on whatever filesystem holds it
+    #                      (usually /), so Longhorn shares that disk with the OS
+    #   absent          -- no folder at all (the storage role hasn't run)
+    - name: Check the storage folder and its Longhorn folder
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+      loop:
+        - "{{ recon_storage_path }}"
+        - "{{ recon_storage_path }}/longhorn"
+      register: recon_storage_stat
+
+    # df on the path names the filesystem that actually holds it, whether
+    # that's a drive mounted at the path or the disk underneath a plain folder.
+    - name: Find the filesystem that holds {{ recon_storage_path }}
+      ansible.builtin.command:
+        argv:
+          - df
+          - -B1
+          - --output=source,fstype,target,size,avail
+          - "{{ recon_storage_path }}"
+      register: recon_storage_df
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: recon_storage_stat.results[0].stat.isdir | default(false)
 
     - name: Summarize {{ recon_storage_path }}
+      vars:
+        df_fields: >-
+          {{ ((recon_storage_df.stdout_lines | default([]))[1:2] | first | default('')) | regex_findall('[^ ]+') }}
+        exists: "{{ recon_storage_stat.results[0].stat.isdir | default(false) }}"
+        backed: "{{ df_fields | length == 5 }}"
       ansible.builtin.set_fact:
         recon_storage:
           path: "{{ recon_storage_path }}"
-          mounted: "{{ recon_storage_mount | length > 0 }}"
-          device: "{{ recon_storage_mount['device'] | default(none) }}"
-          fstype: "{{ recon_storage_mount['fstype'] | default(none) }}"
-          size_gb: "{{ (recon_storage_mount['size_total'] / 1e9) | round(1) if recon_storage_mount else none }}"
-          available_gb: "{{ (recon_storage_mount['size_available'] / 1e9) | round(1) if recon_storage_mount else none }}"
+          state: >-
+            {{
+              'absent' if not exists
+              else ('separate_drive' if backed and df_fields[2] == recon_storage_path
+                    else 'folder')
+            }}
+          longhorn_dir: "{{ recon_storage_stat.results[1].stat.isdir | default(false) }}"
+          device: "{{ df_fields[0] if backed else none }}"
+          fstype: "{{ df_fields[1] if backed else none }}"
+          backing_mount: "{{ df_fields[2] if backed else none }}"
+          size_gb: "{{ (df_fields[3] | int / 1e9) | round(1) if backed else none }}"
+          available_gb: "{{ (df_fields[4] | int / 1e9) | round(1) if backed else none }}"
 
     # -------------------------------------------------------
     # Network
@@ -212,8 +249,12 @@
                       ~ (recon_isolcpus.active or 'no') ~ ' isolated CPUs; reboot after a GRUB change?'])
             + ([] if recon_gpu.lspci_available
                 else ['lspci not available; install pciutils to list GPUs'])
-            + ([] if recon_storage.mounted
-                else [recon_storage_path ~ ' is not mounted'])
+            + ({
+                 'separate_drive': [],
+                 'folder': [recon_storage_path ~ ' is a folder on ' ~ recon_storage.backing_mount
+                                    ~ ' (' ~ recon_storage.device ~ '), not its own drive; Longhorn data shares that disk'],
+                 'absent': [recon_storage_path ~ ' does not exist; run site.yml (storage role) before joining k3s'],
+               }[recon_storage.state])
           }}
 
     # -------------------------------------------------------
@@ -253,9 +294,14 @@
           - "GPUs (PCI): {{ recon_gpu.pci_devices | map('regex_replace', '^\\S+\\s+', '') | join('; ') or 'none found' }}"
           - "nvidia-smi: {{ recon_gpu.nvidia_smi }}"
           - >-
-            {{ recon_storage_path }}: {{ ('mounted, ' ~ recon_storage.device ~ ', '
-            ~ recon_storage.available_gb ~ ' of ' ~ recon_storage.size_gb ~ ' GB free')
-            if recon_storage.mounted else 'not mounted' }}
+            {{ recon_storage_path }}: {{
+              'missing' if recon_storage.state == 'absent'
+              else (('own drive ' if recon_storage.state == 'separate_drive'
+                     else 'folder on ' ~ recon_storage.backing_mount ~ ' ')
+                    ~ '(' ~ recon_storage.device ~ ', ' ~ recon_storage.fstype ~ '), '
+                    ~ recon_storage.available_gb ~ ' of ' ~ recon_storage.size_gb ~ ' GB free'
+                    ~ ('' if recon_storage.longhorn_dir else '; no longhorn folder yet'))
+            }}
           - "Notes: {{ recon_notes | join(' | ') if recon_notes else 'none' }}"
 
     - name: Print block devices
