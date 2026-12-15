@@ -24,6 +24,14 @@ resource "helm_release" "longhorn" {
     value = var.storage_minimal_available_percentage
   },
 
+  # Where Longhorn puts the default disk on a node. Only read when a node
+  # first registers with Longhorn; existing nodes keep the disks they have
+  # (see README, "Data path").
+  {
+    name  = "defaultSettings.defaultDataPath"
+    value = var.default_data_path
+  },
+
   # Longhorn UI is exposed via Traefik Ingress (see traefik/ module).
   # We disable the default Longhorn frontend service here to avoid ambiguity.
   ### (Why? Why does that avoid ambiguity and how?)
