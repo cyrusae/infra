@@ -38,6 +38,45 @@
   become: true
   when: postgres_state_py_debian.stat.exists
 
+# Let unattended-upgrades install PGDG updates, so Postgres gets its minor
+# releases (bug and security fixes) between site.yml runs. Ubuntu's own
+# 50unattended-upgrades only allows the -security pocket; apt merges
+# Origins-Pattern lists across apt.conf.d files, so this adds to that list.
+#
+# The pattern matches the Origin field of PGDG's Release file
+# (apt.postgresql.org/pub/repos/apt/dists/<codename>-pgdg/Release).
+#
+# This stays inside one major: each major is its own package (postgresql-19)
+# and unattended-upgrades only upgrades what's installed. The blacklist keeps
+# the unversioned metapackages from moving, in case a node still has one from
+# an earlier run: they depend on the newest major, so upgrading them would
+# pull in postgresql-20 and a new empty cluster. Entries are regexes matched
+# against the start of the package name.
+#
+# An upgrade restarts Postgres for a few seconds, so a Terraform run against
+# the state backend at that moment would fail and need rerunning.
+#
+# Check it on Babbage with:
+#   sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i postgres
+- name: Let unattended-upgrades install PostgreSQL minor updates
+  ansible.builtin.copy:
+    content: |
+      // Managed by Ansible (roles/postgres_state). Adds the PGDG repo to the
+      // origins unattended-upgrades may upgrade from, within the installed major.
+      Unattended-Upgrade::Origins-Pattern {
+          "origin=apt.postgresql.org";
+      };
+      Unattended-Upgrade::Package-Blacklist {
+          "postgresql$";
+          "postgresql-contrib$";
+          "postgresql-client$";
+      };
+    dest: /etc/apt/apt.conf.d/53unattended-upgrades-pgdg
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
 - name: Note that a dry run can't check the PGDG source yet
   ansible.builtin.debug:
     msg: "python3-debian isn't installed yet, so this dry run skips the PGDG source. A real run installs it first."
