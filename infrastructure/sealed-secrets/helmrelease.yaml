@@ -27,5 +27,11 @@ spec:
     # Same as Terraform. kubeseal's default controller name, and the name every
     # runbook command uses.
     fullnameOverride: sealed-secrets-controller
-    # Key renewal is left at the controller default (a new key every 30 days,
-    # old keys kept). See the runbook's rotation section before changing it.
+    # Key renewal is off, so the one sealing key backed up to Bitwarden stays the
+    # only key and that backup never goes stale. Renewal only adds new keys (it
+    # never re-encrypts or retires old ones), so for a one-person homelab it
+    # protects little and adds a monthly backup chore. If a secret leaks, change
+    # the secret itself; renewing the key doesn't fix that.
+    # The chart wants the string "0" here, with quotes; an empty string means
+    # the 30-day default.
+    keyrenewperiod: "0"

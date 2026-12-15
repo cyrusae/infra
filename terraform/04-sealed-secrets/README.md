@@ -89,6 +89,11 @@ Helm release (same name, namespace, chart version and values). The order:
 
 After that, don't apply or destroy this module.
 
+Once Flux owns the release, its HelmRelease turns key renewal off
+(`keyrenewperiod: "0"`), so from then on there is one key to back up, not one
+per month. That change ships separately from the adoption, so a failed adoption
+has only one cause.
+
 ## Inputs
 
 | Name | Type | Default | Description |
