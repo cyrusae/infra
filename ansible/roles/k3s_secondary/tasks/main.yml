@@ -23,6 +23,7 @@
     dest: /etc/rancher/k3s/config.yaml
     mode: "0600"   # holds the join token
   become: true
+  register: k3s_secondary_config
   vars:
     k3s_token: "{{ hostvars[k3s_primary_host]['k3s_primary_k3s_token'] }}"
 
@@ -45,6 +46,18 @@
   changed_when: true
   # No --cluster-init here -- that's only for the primary.
   # server, token, node-ip all come from config.yaml.
+
+# k3s reads config.yaml only when it starts; see the same warning in k3s_primary.
+- name: Warn that a changed config.yaml needs a k3s restart
+  ansible.builtin.debug:
+    msg: >-
+      /etc/rancher/k3s/config.yaml changed but k3s was not restarted this run.
+      Run `sudo systemctl restart k3s` on {{ inventory_hostname }} to apply it,
+      one server at a time.
+  when:
+    - k3s_secondary_config is changed
+    - k3s_secondary_installed.rc == 0
+    - not (k3s_allow_upgrade | bool and k3s_version not in k3s_secondary_installed.stdout)
 
 - name: Wait for this node to reach Ready state
   ansible.builtin.command: >

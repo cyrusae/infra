@@ -23,6 +23,7 @@
     dest: /etc/rancher/k3s/config.yaml
     mode: "0644"
   become: true
+  register: k3s_primary_config
 
 - name: Read installed K3s version (if any)
   ansible.builtin.command: /usr/local/bin/k3s --version
@@ -212,6 +213,20 @@
   changed_when: true
   # cluster-init and other options come from config.yaml, not CLI flags.
   # This avoids the flag-quoting issues that caused the TLS-SAN cascade in session 8/9.
+
+# k3s reads config.yaml only when it starts. This role restarts k3s only by
+# installing or upgrading it, so a config change on a running node waits for a
+# manual restart. Say so rather than leave the new config silently unapplied.
+- name: Warn that a changed config.yaml needs a k3s restart
+  ansible.builtin.debug:
+    msg: >-
+      /etc/rancher/k3s/config.yaml changed but k3s was not restarted this run.
+      Run the etcd member check, then `sudo systemctl restart k3s` on
+      {{ inventory_hostname }} to apply it.
+  when:
+    - k3s_primary_config is changed
+    - k3s_primary_installed.rc == 0
+    - not (k3s_primary_upgrading | bool)
 
 - name: Wait for K3s to be ready
   ansible.builtin.command: k3s kubectl get nodes

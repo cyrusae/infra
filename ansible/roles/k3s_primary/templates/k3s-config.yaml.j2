@@ -17,5 +17,13 @@ tls-san:
 # Must be present before K3s first starts. Two Traefik instances competing for
 # ports 80/443 was a direct contributor to the pre-rebuild phantom port failure.
 # See ARCHIVE - Ghost Hunt and Rebuild Decision.
+#
+# Disable built-in ServiceLB (klipper-lb, the svclb-* pods) -- MetalLB
+# (terraform/03-metallb/) hands out LoadBalancer IPs instead. With both on,
+# ServiceLB also claims every LoadBalancer service (Pi-hole, Traefik) and
+# binds its ports on the node's own IP, fighting MetalLB. Dec 2026: a k3s
+# reinstall from this template brought svclb pods back. Every server must
+# carry the same disable list.
 disable:
   - traefik
+  - servicelb
