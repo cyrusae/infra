@@ -1,0 +1,12 @@
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: grafana-community
+  namespace: flux-system
+spec:
+  interval: 24h
+  # Grafana moved its OSS charts here in 2026 (Loki in March, Tempo after
+  # January 30). The old grafana/helm-charts copy of the tempo chart no longer
+  # gets updates.
+  url: https://grafana-community.github.io/helm-charts

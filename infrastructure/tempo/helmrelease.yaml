@@ -1,0 +1,46 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tempo
+  namespace: flux-system
+spec:
+  interval: 1h
+  # Tempo lives next to Prometheus, Loki and Grafana. The monitoring namespace
+  # is created by terraform/08-prometheus-grafana.
+  releaseName: tempo
+  targetNamespace: monitoring
+  storageNamespace: monitoring
+  chart:
+    spec:
+      # Single-binary (monolithic) Tempo: one StatefulSet, local disk.
+      # tempo-distributed is the microservices chart, which needs Kafka and
+      # object storage; not worth it for one person's traces.
+      chart: tempo
+      version: "3.2.2"
+      sourceRef:
+        kind: HelmRepository
+        name: grafana-community
+        namespace: flux-system
+      interval: 24h
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    tempo:
+      # Traces are for debugging what happened this week. Durable records live
+      # in each app's own store (seeker's SQLite, belt's Postgres archive).
+      retention: 168h
+      # Receivers stay at the chart default (OTLP on 4317/4318, plus Jaeger
+      # ports nothing here uses). The chart's Service template reads the
+      # Jaeger entries directly, so removing them breaks the render.
+      # Alloy forwards to tempo.monitoring.svc.cluster.local:4317.
+    persistence:
+      enabled: true
+      # Same class as Loki: single replica, most room. Losing a week of traces
+      # to a disk failure is fine.
+      storageClassName: longhorn-bulk
+      size: 20Gi

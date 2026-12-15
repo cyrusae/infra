@@ -1,0 +1,18 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tempo
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./infrastructure/tempo
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Prune is on here, unlike grobid.yaml and sealed-secrets.yaml: Tempo is
+  # new, nothing in it was made by hand, and Flux only prunes objects it
+  # applied itself. Removing this directory from git removes Tempo.
+  prune: true
+  wait: true
+  timeout: 10m
