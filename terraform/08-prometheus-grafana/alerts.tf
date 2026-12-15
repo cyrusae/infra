@@ -29,7 +29,8 @@ route = {
               {
                 webhook_url = var.discord_webhook_url
                 title       = "{{ .CommonLabels.alertname }}"
-                message     = "{{ range .Alerts }}{{ .Annotations.summary }}\n{{ end }}"
+                # Summary in bold, then every label (namespace, pod, job, instance...), then the description.
+                message     = "{{ range .Alerts }}**{{ .Annotations.summary }}**\n{{ range .Labels.SortedPairs }}{{ .Name }}: `{{ .Value }}`\n{{ end }}{{ with .Annotations.description }}{{ . }}\n{{ end }}\n{{ end }}"
               }
             ]
           },
