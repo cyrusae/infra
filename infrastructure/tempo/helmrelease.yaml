@@ -37,10 +37,17 @@ spec:
       # Receivers stay at the chart default (OTLP on 4317/4318, plus Jaeger
       # ports nothing here uses). The chart's Service template reads the
       # Jaeger entries directly, so removing them breaks the render.
-      # Alloy forwards to tempo.monitoring.svc.cluster.local:4317.
+      # Alloy forwards to tempo.monitoring.svc.cluster.local:4318 (OTLP/HTTP).
     persistence:
       enabled: true
       # Same class as Loki: single replica, most room. Losing a week of traces
       # to a disk failure is fine.
       storageClassName: longhorn-bulk
       size: 20Gi
+    # Let Prometheus scrape Tempo's own metrics (ingest rate, dropped spans,
+    # disk use). kube-prometheus-stack only picks up ServiceMonitors that
+    # carry its release label.
+    serviceMonitor:
+      enabled: true
+      additionalLabels:
+        release: kube-prometheus-stack

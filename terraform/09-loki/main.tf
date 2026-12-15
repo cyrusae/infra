@@ -1,7 +1,8 @@
 # Loki — log aggregation for the cluster.
 #
 # Apply order: Layer 4, step 2. After prometheus-grafana/.
-# Grafana discovers Loki automatically as a datasource when deployed in the same namespace.
+# Grafana's Loki datasource is provisioned in 08-prometheus-grafana (uid "loki");
+# the Loki chart does not create one itself.
 #
 # Deployment mode: SingleBinary (monolithic).
 # Loki has three deployment modes: monolithic, simple scalable, and microservices.
@@ -34,6 +35,12 @@ resource "helm_release" "loki" {
       deploymentMode = "SingleBinary"
 
       loki = {
+        # One tenant. The chart defaults auth_enabled to true, which makes
+        # Loki reject any push or query without an X-Scope-OrgID header, and
+        # nothing here sends one. Off means everything lands in Loki's
+        # single built-in tenant.
+        auth_enabled = false
+
         commonConfig = {
           replication_factor = 1
         }
@@ -77,8 +84,6 @@ resource "helm_release" "loki" {
       write   = { replicas = 0 }
       backend = { replicas = 0 }
 
-      # Grafana datasource auto-provisioning
-      # Grafana will discover this as a Loki datasource via the sidecar
       gateway = {
         enabled = false # Not needed for single-binary homelab
       }
@@ -95,13 +100,15 @@ resource "helm_release" "loki" {
 #   discovery.kubernetes (pod role)
 #     → discovery.relabel (add useful labels, drop system noise)
 #       → loki.source.kubernetes (tail pod logs)
-#         → loki.write (push to Loki)
+#         → loki.process (lift trace_id and level out of JSON lines)
+#           → loki.write (push to Loki)
 #
 # Second pipeline, OTLP intake (apps instrumented with OpenTelemetry):
 #   otelcol.receiver.otlp (:4317 gRPC, :4318 HTTP)
 #     → otelcol.processor.k8sattributes (add k8s.* attributes)
 #       → otelcol.processor.batch
-#         → otelcol.exporter.otlphttp (Prometheus's OTLP endpoint)
+#         → otelcol.exporter.otlphttp "prometheus" (metrics)
+#         → otelcol.exporter.otlphttp "tempo" (traces)
 #
 # varlog mount is NOT needed for this pipeline — loki.source.kubernetes reads
 # from the Kubernetes API / container runtime directly, not from /var/log on
@@ -187,6 +194,27 @@ resource "helm_release" "alloy" {
             // Tail logs for all discovered pods
             loki.source.kubernetes "pod_logs" {
               targets    = discovery.relabel.pod_logs.output
+              forward_to = [loki.process.pod_logs.receiver]
+            }
+
+            // Apps that log JSON with trace_id and level fields get those
+            // two lifted into structured metadata: stored beside the line,
+            // queryable as {app="x"} | trace_id="..." without parsing, and
+            // not index labels (trace_id would explode the index).
+            // Lines that aren't JSON, or lack the fields, pass through as is.
+            loki.process "pod_logs" {
+              stage.json {
+                expressions = {
+                  trace_id = "",
+                  level    = "",
+                }
+              }
+              stage.structured_metadata {
+                values = {
+                  trace_id = "",
+                  level    = "",
+                }
+              }
               forward_to = [loki.write.default.receiver]
             }
 
@@ -205,8 +233,7 @@ resource "helm_release" "alloy" {
               }
               output {
                 metrics = [otelcol.processor.k8sattributes.default.input]
-                // traces: wired up once Tempo exists (gate G3). Until then
-                // received spans are dropped here.
+                traces  = [otelcol.processor.k8sattributes.default.input]
                 // logs: apps log JSON to stdout, which the pipeline above
                 // already ships to Loki; OTLP logs would duplicate them.
               }
@@ -225,12 +252,14 @@ resource "helm_release" "alloy" {
               }
               output {
                 metrics = [otelcol.processor.batch.default.input]
+                traces  = [otelcol.processor.batch.default.input]
               }
             }
 
             otelcol.processor.batch "default" {
               output {
                 metrics = [otelcol.exporter.otlphttp.prometheus.input]
+                traces  = [otelcol.exporter.otlphttp.tempo.input]
               }
             }
 
@@ -239,6 +268,15 @@ resource "helm_release" "alloy" {
             otelcol.exporter.otlphttp "prometheus" {
               client {
                 endpoint = "http://kube-prometheus-stack-prometheus.${var.namespace}.svc.cluster.local:9090/api/v1/otlp"
+              }
+            }
+
+            // Tempo (Flux, infrastructure/tempo). The exporter appends
+            // /v1/traces. If Tempo is down, Alloy retries and then drops
+            // spans; metrics and logs are unaffected.
+            otelcol.exporter.otlphttp "tempo" {
+              client {
+                endpoint = "http://tempo.${var.namespace}.svc.cluster.local:4318"
               }
             }
           ALLOY

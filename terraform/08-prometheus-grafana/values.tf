@@ -21,6 +21,76 @@ locals {
           "cert-manager.io/cluster-issuer" = var.cert_issuer
         }
       }
+
+      # Exemplars: a metric sample that carries the trace_id of a request
+      # behind it shows a "View trace" link that opens that trace in Tempo.
+      sidecar = {
+        datasources = {
+          exemplarTraceIdDestinations = {
+            datasourceUid    = "tempo"
+            traceIdLabelName = "trace_id"
+            urlDisplayLabel  = "View trace"
+          }
+        }
+      }
+
+      # Loki and Tempo, provisioned next to the chart's own Prometheus
+      # (uid "prometheus") and Alertmanager datasources. Fixed uids let each
+      # one link to the others. Provisioned datasources are read-only in the
+      # Grafana UI; change them here.
+      additionalDataSources = [
+        {
+          name   = "Loki"
+          uid    = "loki"
+          type   = "loki"
+          access = "proxy"
+          url    = "http://loki.monitoring.svc.cluster.local:3100"
+          jsonData = {
+            # Alloy stores trace_id as structured metadata on each log line
+            # (09-loki). This turns it into a link to the trace in Tempo.
+            derivedFields = [
+              {
+                name            = "TraceID"
+                matcherType     = "label"
+                matcherRegex    = "trace_id"
+                # Grafana reads this as ${__value.raw} (the matched trace id).
+                # Provisioning expands $VARS from the environment, so the
+                # file needs $${...}; the join keeps Terraform from treating
+                # either form as its own interpolation.
+                url             = join("", ["$$", "{__value.raw}"])
+                datasourceUid   = "tempo"
+                urlDisplayLabel = "View trace"
+              }
+            ]
+          }
+        },
+        {
+          name   = "Tempo"
+          uid    = "tempo"
+          type   = "tempo"
+          access = "proxy"
+          url    = "http://tempo.monitoring.svc.cluster.local:3200"
+          jsonData = {
+            # From a span, jump to the logs of the same pod around the same
+            # time, filtered to lines that mention the trace id.
+            tracesToLogsV2 = {
+              datasourceUid      = "loki"
+              spanStartTimeShift = "-5m"
+              spanEndTimeShift   = "5m"
+              filterByTraceID    = true
+              tags = [
+                { key = "k8s.namespace.name", value = "namespace" },
+                { key = "k8s.pod.name", value = "pod" },
+              ]
+            }
+            lokiSearch = {
+              datasourceUid = "loki"
+            }
+            # Service map and span-rate links need Tempo's metrics generator,
+            # which isn't on yet.
+          }
+        },
+      ]
     }
 
     # k3s runs the scheduler, controller manager and kube-proxy inside the k3s
