@@ -1,0 +1,237 @@
+{
+    "block_devices": {
+        "dm-0": {
+            "holders": [],
+            "host": "",
+            "links": {
+                "ids": [
+                    "dm-name-ubuntu--vg-ubuntu--lv",
+                    "dm-uuid-LVM-l2HkNEU0qopQx0LUcXW6ASCeUkzAGd5ktuiOiRCIobijCO3j7MGLMmdNCRjTykqE"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [],
+                "uuids": [
+                    "8023c059-eb70-469a-9343-0ee0c6803ef3"
+                ]
+            },
+            "model": null,
+            "partitions": {},
+            "removable": "0",
+            "rotational": "0",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "",
+            "sectors": 493715456,
+            "sectorsize": "512",
+            "size": "235.42 GB",
+            "support_discard": "512",
+            "vendor": null,
+            "virtual": 1
+        },
+        "nvme0n1": {
+            "holders": [],
+            "host": "Non-Volatile memory controller: Samsung Electronics Co Ltd NVMe SSD Controller 980 (DRAM-less)",
+            "links": {
+                "ids": [
+                    "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421",
+                    "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421_1",
+                    "nvme-eui.002538a701c9b503"
+                ],
+                "labels": [],
+                "masters": [],
+                "paths": [
+                    "pci-0000:03:00.0-nvme-1"
+                ],
+                "uuids": []
+            },
+            "model": "SAMSUNG MZVLQ256HAJD-000H1",
+            "partitions": {
+                "nvme0n1p1": {
+                    "holders": [],
+                    "links": {
+                        "ids": [
+                            "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421-part1",
+                            "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421_1-part1",
+                            "nvme-eui.002538a701c9b503-part1"
+                        ],
+                        "labels": [],
+                        "masters": [],
+                        "paths": [
+                            "pci-0000:03:00.0-nvme-1-part1"
+                        ],
+                        "uuids": [
+                            "0E1C-E145"
+                        ]
+                    },
+                    "sectors": 2201600,
+                    "sectorsize": 512,
+                    "size": "1.05 GB",
+                    "start": "2048",
+                    "uuid": "0E1C-E145"
+                },
+                "nvme0n1p2": {
+                    "holders": [],
+                    "links": {
+                        "ids": [
+                            "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421-part2",
+                            "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421_1-part2",
+                            "nvme-eui.002538a701c9b503-part2"
+                        ],
+                        "labels": [],
+                        "masters": [],
+                        "paths": [
+                            "pci-0000:03:00.0-nvme-1-part2"
+                        ],
+                        "uuids": [
+                            "1bbe0762-a425-491f-803b-8f4a1e06a7e0"
+                        ]
+                    },
+                    "sectors": 4194304,
+                    "sectorsize": 512,
+                    "size": "2.00 GB",
+                    "start": "2203648",
+                    "uuid": "1bbe0762-a425-491f-803b-8f4a1e06a7e0"
+                },
+                "nvme0n1p3": {
+                    "holders": [
+                        "ubuntu--vg-ubuntu--lv"
+                    ],
+                    "links": {
+                        "ids": [
+                            "lvm-pv-uuid-JFbFzs-rNZd-h9em-bFKH-cNk2-GrX4-2gXTCV",
+                            "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421-part3",
+                            "nvme-SAMSUNG_MZVLQ256HAJD-000H1_S4UJNF5N721421_1-part3",
+                            "nvme-eui.002538a701c9b503-part3"
+                        ],
+                        "labels": [],
+                        "masters": [
+                            "dm-0"
+                        ],
+                        "paths": [
+                            "pci-0000:03:00.0-nvme-1-part3"
+                        ],
+                        "uuids": []
+                    },
+                    "sectors": 493717504,
+                    "sectorsize": 512,
+                    "size": "235.42 GB",
+                    "start": "6397952",
+                    "uuid": null
+                }
+            },
+            "removable": "0",
+            "rotational": "0",
+            "sas_address": null,
+            "sas_device_handle": null,
+            "scheduler_mode": "none",
+            "sectors": 500118192,
+            "sectorsize": "512",
+            "size": "238.47 GB",
+            "support_discard": "512",
+            "vendor": null,
+            "virtual": 1
+        }
+    },
+    "cpu": {
+        "model": "AMD Ryzen 5 4500U with Radeon Graphics",
+        "physical_cores": 1,
+        "threads_per_core": 1,
+        "vcpus": 6
+    },
+    "gpu": "\"nvidia-smi not found\"",
+    "hostname": "aida",
+    "isolcpus": "",
+    "kernel_cmdline": "BOOT_IMAGE=/vmlinuz-7.0.0-48-generic root=/dev/mapper/ubuntu--vg-ubuntu--lv ro consoleblank=0 crashkernel=2G-4G:320M,4G-32G:512M,32G-64G:1024M,64G-128G:2048M,128G-:4096M",
+    "memory": {
+        "free_mb": 4477,
+        "total_mb": 6804
+    },
+    "mounts": [
+        {
+            "block_available": 54567990,
+            "block_size": 4096,
+            "block_total": 60468087,
+            "block_used": 5900097,
+            "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 15145251,
+            "inode_total": 15433728,
+            "inode_used": 288477,
+            "mount": "/",
+            "options": "rw,relatime",
+            "passno": 0,
+            "size_available": 223510487040,
+            "size_total": 247677284352,
+            "uuid": "8023c059-eb70-469a-9343-0ee0c6803ef3"
+        },
+        {
+            "block_available": 406761,
+            "block_size": 4096,
+            "block_total": 498138,
+            "block_used": 91377,
+            "device": "/dev/nvme0n1p2",
+            "dump": 0,
+            "fstype": "ext4",
+            "inode_available": 130735,
+            "inode_total": 131072,
+            "inode_used": 337,
+            "mount": "/boot",
+            "options": "rw,relatime",
+            "passno": 0,
+            "size_available": 1666093056,
+            "size_total": 2040373248,
+            "uuid": "1bbe0762-a425-491f-803b-8f4a1e06a7e0"
+        },
+        {
+            "block_available": 273045,
+            "block_size": 4096,
+            "block_total": 274658,
+            "block_used": 1613,
+            "device": "/dev/nvme0n1p1",
+            "dump": 0,
+            "fstype": "vfat",
+            "inode_available": 0,
+            "inode_total": 0,
+            "inode_used": 0,
+            "mount": "/boot/efi",
+            "options": "rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro",
+            "passno": 0,
+            "size_available": 1118392320,
+            "size_total": 1124999168,
+            "uuid": "0E1C-E145"
+        }
+    ],
+    "network": {
+        "default_ipv4": {
+            "address": "192.168.4.34",
+            "alias": "wlo1",
+            "broadcast": "192.168.4.255",
+            "gateway": "192.168.4.1",
+            "interface": "wlo1",
+            "macaddress": "34:c9:3d:ac:db:f9",
+            "mtu": 1500,
+            "netmask": "255.255.255.0",
+            "network": "192.168.4.0",
+            "prefix": "24",
+            "type": "ether"
+        },
+        "fqdn": "homelab-node",
+        "hostname": "aida",
+        "interfaces": [
+            "lo",
+            "wlo1",
+            "tailscale0"
+        ]
+    },
+    "os": {
+        "architecture": "x86_64",
+        "distribution": "Ubuntu",
+        "kernel": "7.0.0-48-generic",
+        "version": "26.04"
+    },
+    "storage_df": "not mounted",
+    "storage_mounted": false,
+    "timestamp": "2026-12-15T05:56:34Z"
+}
