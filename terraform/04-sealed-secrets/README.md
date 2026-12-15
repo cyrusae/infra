@@ -87,10 +87,15 @@ mkdir -p "$DIR/pem"
 for f in "$DIR"/sealed-secrets-key*.yaml; do
   sed -n '/^  tls.key: |$/,$p' "$f" | tail -n +2 | sed 's/^    //' > "$DIR/pem/$(basename "$f" .yaml).key"
 done
-kubeseal --recovery-unseal \
-  --recovery-private-key "$(ls "$DIR"/pem/*.key | paste -sd, -)" \
+kubeseal --recovery-unseal --format yaml \
+  --recovery-private-key "$(printf '%s\n' "$DIR"/pem/*.key | paste -sd, -)" \
   < "$DIR/backup-check.yaml" | grep ' v:'
 ```
+
+`--format yaml` matters: without it kubeseal prints JSON (`"v": "dGVzdA=="`), and
+the `grep` finds nothing even when the key works. The list of key files is built
+with `printf` rather than `ls`, so a shell alias for `ls` (colors, icons) can't
+garble the paths.
 
 For a stricter test, paste the notes back out of Bitwarden into new files
 (`bw get notes "<note name>" > "$DIR/<key name>.yaml"`) and run the same loop on
