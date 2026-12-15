@@ -1,0 +1,14 @@
+---
+# Login in front of the Longhorn UI. The UI has no login of its own, and
+# anyone who reaches it can delete volumes.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: longhorn-ui-basic-auth
+spec:
+  basicAuth:
+    # Secret longhorn-ui-basic-auth, key "users", one htpasswd line per user
+    # (bcrypt). Comes from longhorn-ui-basic-auth.sealed.yaml; see README.md.
+    secret: longhorn-ui-basic-auth
+    # Don't pass the credential on to the Longhorn UI.
+    removeHeader: true
