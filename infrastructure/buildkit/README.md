@@ -21,7 +21,8 @@ in-cluster registry at `registry.dawnfire.casa`.
 2. Merge; Flux applies `coredns-custom` and `buildkit`.
 3. Pick a registry username and password. Put the password in
    `ansible/group_vars/all/vault.yml` as `vault_registry_password`, and the
-   htpasswd line in `TF_VAR_registry_htpasswd` (see `terraform/11-registry`).
+   htpasswd line in the `registry-htpasswd` SealedSecret (see
+   `terraform/11-registry` and `infrastructure/adopted-secrets`).
 4. `site-k3s.yml --tags k3s_registry` (hosts entry, `registries.yaml`, k3s
    restart on each node).
 5. `terraform apply` in `11-registry` (turns auth on).

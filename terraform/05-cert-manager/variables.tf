@@ -31,9 +31,3 @@ variable "acme_email" {
   type        = string
   default     = "cyrus@dawnfire.casa"
 }
-
-variable "cloudflare_api_token" {
-  description = "Cloudflare API token with Zone:Read and DNS:Edit permissions for dawnfire.casa. Create manually and pass via TF_VAR_cloudflare_api_token — never commit this value."
-  type        = string
-  sensitive   = true
-}

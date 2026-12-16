@@ -16,12 +16,6 @@ variable "namespace" {
   default     = "pihole"
 }
 
-variable "pihole_password" {
-  description = "Pi-hole admin panel password. Pass via TF_VAR_pihole_password — never commit this value."
-  type        = string
-  sensitive   = true
-}
-
 variable "upstream_dns_1" {
   description = "Primary upstream DNS server Pi-hole forwards to."
   type        = string

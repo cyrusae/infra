@@ -30,17 +30,12 @@ resource "kubernetes_namespace_v1" "pihole" {
 # Secrets
 # -------------------------------------------------------------------------
 
-resource "kubernetes_secret_v1" "pihole_password" {
-  metadata {
-    name      = "pihole-password"
-    namespace = kubernetes_namespace_v1.pihole.metadata[0].name
-  }
-
-  data = {
-    password = var.pihole_password
-  }
-
-  type = "Opaque"
+# The admin password Secret (pihole/pihole-password, key password) is a
+# SealedSecret owned by Flux (infrastructure/adopted-secrets/), adopted from
+# this module on Dec 15 2026. Pi-hole reads it as env vars at startup, so the
+# Deployment opts in to Reloader below.
+locals {
+  password_secret_name = "pihole-password"
 }
 
 # -------------------------------------------------------------------------
@@ -112,6 +107,11 @@ resource "kubernetes_deployment_v1" "pihole" {
     labels = {
       app = "pihole"
     }
+    # Reloader restarts Pi-hole when its password Secret changes.
+    # Recreate + RWO PVCs, so that's a short DNS outage, not a rollover.
+    annotations = {
+      "secret.reloader.stakater.com/reload" = local.password_secret_name
+    }
   }
 
   spec {
@@ -157,7 +157,7 @@ resource "kubernetes_deployment_v1" "pihole" {
             name = "WEBPASSWORD"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.pihole_password.metadata[0].name
+                name = local.password_secret_name
                 key  = "password"
               }
             }
@@ -167,7 +167,7 @@ resource "kubernetes_deployment_v1" "pihole" {
             name = "FTLCONF_webserver_api_password"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.pihole_password.metadata[0].name
+                name = local.password_secret_name
                 key  = "password"
               }
             }
@@ -244,6 +244,15 @@ resource "kubernetes_deployment_v1" "pihole" {
     kubernetes_persistent_volume_claim_v1.pihole_config,
     kubernetes_persistent_volume_claim_v1.pihole_dnsmasq,
   ]
+
+  # Reloader (annotations strategy) restarts the pod by writing this annotation
+  # on the pod template. Without the ignore, every plan after a reload would
+  # show drift and the next apply would roll the pod again.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["reloader.stakater.com/last-reloaded-from"],
+    ]
+  }
 }
 
 # -------------------------------------------------------------------------

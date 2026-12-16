@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Seals the Kubernetes Secrets that terraform/ still creates from secrets.env,
-# so Flux can own them as SealedSecrets. Values travel only through this
+# Seals the three Kubernetes Secrets that terraform/ used to create, from the
+# values in secrets.env (now this script's input; Terraform no longer reads them). Values travel only through this
 # process's environment and pipes; nothing is printed, written in plain text,
 # or put on a command line (where `ps` could see it).
 #

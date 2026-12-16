@@ -16,20 +16,12 @@ resource "kubernetes_namespace_v1" "dawnfire" {
   }
 }
 
-# htpasswd file for basic auth. The value is the output of
-#   htpasswd -nbB <user> '<password>'
-# (bcrypt is the only hash registry:2 accepts). Passed in as a variable rather
-# than hashed here: Terraform's bcrypt() salts afresh on every plan, which would
-# show a change and restart the registry on every apply.
-resource "kubernetes_secret_v1" "registry_htpasswd" {
-  metadata {
-    name      = "registry-htpasswd"
-    namespace = kubernetes_namespace_v1.dawnfire.metadata[0].name
-  }
-
-  data = {
-    htpasswd = var.registry_htpasswd
-  }
+# htpasswd file for basic auth (dawnfire/registry-htpasswd, key htpasswd),
+# made with `htpasswd -nbB <user> '<password>'`; bcrypt is the only hash
+# registry:2 accepts. It's a SealedSecret owned by Flux
+# (infrastructure/adopted-secrets/), adopted from this module on Dec 15 2026.
+locals {
+  htpasswd_secret_name = "registry-htpasswd"
 }
 
 resource "kubernetes_persistent_volume_claim_v1" "registry_data" {
@@ -57,6 +49,12 @@ resource "kubernetes_deployment_v1" "registry" {
     labels = {
       app = "registry"
     }
+    # registry:2 reads htpasswd only at startup. Reloader restarts it when the
+    # Secret changes (this replaced a checksum/htpasswd pod-template annotation
+    # computed from the Terraform variable).
+    annotations = {
+      "secret.reloader.stakater.com/reload" = local.htpasswd_secret_name
+    }
   }
 
   spec {
@@ -72,10 +70,6 @@ resource "kubernetes_deployment_v1" "registry" {
       metadata {
         labels = {
           app = "registry"
-        }
-        # registry:2 reads htpasswd at startup; a new login rolls the pod.
-        annotations = {
-          "checksum/htpasswd" = nonsensitive(sha256(var.registry_htpasswd))
         }
       }
 
@@ -131,11 +125,20 @@ resource "kubernetes_deployment_v1" "registry" {
         volume {
           name = "htpasswd"
           secret {
-            secret_name = kubernetes_secret_v1.registry_htpasswd.metadata[0].name
+            secret_name = local.htpasswd_secret_name
           }
         }
       }
     }
+  }
+
+  # Reloader (annotations strategy) restarts the pod by writing this annotation
+  # on the pod template. Without the ignore, every plan after a reload would
+  # show drift and the next apply would roll the pod again.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["reloader.stakater.com/last-reloaded-from"],
+    ]
   }
 }
 
