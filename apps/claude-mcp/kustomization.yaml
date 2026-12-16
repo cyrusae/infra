@@ -11,9 +11,8 @@ resources:
   - k8s-mcp.yaml
   - grafana-mcp.yaml
   - ingress.yaml
-  # Add once sealed (see README.md):
-   - grafana-mcp-credentials.sealed.yaml
-   - k8s-mcp-basic-auth.sealed.yaml
+  - grafana-mcp-credentials.sealed.yaml
+  - k8s-mcp-basic-auth.sealed.yaml
 
 labels:
   - includeSelectors: false
