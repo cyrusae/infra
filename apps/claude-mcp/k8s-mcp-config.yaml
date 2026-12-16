@@ -1,0 +1,31 @@
+---
+# kubernetes-mcp-server reads all runtime settings from TOML since v0.1.0
+# (the old --read-only / --port flags are gone; passing them fails startup).
+# Unknown keys also fail startup, so keep this to documented keys.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-mcp-config
+data:
+  config.toml: |
+    port = "8080"
+    # /healthz and /metrics on their own port, so probes don't touch /mcp.
+    metrics_port = "8081"
+    cluster_provider_strategy = "in-cluster"
+    stateless = true
+
+    # Lock one (best effort). Lock two is the claude-readonly ClusterRole.
+    read_only = true
+    # "core" only: no "config" (kubeconfig tools) and no "helm" (Helm keeps
+    # release data in Secrets).
+    toolsets = ["core"]
+
+    [[denied_resources]]
+    group = ""
+    version = "v1"
+    kind = "Secret"
+
+    [[denied_resources]]
+    group = ""
+    version = "v1"
+    kind = "ConfigMap"

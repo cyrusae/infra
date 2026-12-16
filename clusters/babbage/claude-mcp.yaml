@@ -1,0 +1,24 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: claude-mcp
+  namespace: flux-system
+spec:
+  # SUSPENDED until three things are true:
+  #   1. the SealedSecrets sealing key is backed up (runbook step 2),
+  #   2. the two Secrets in apps/claude-mcp/README.md are sealed and listed
+  #      in apps/claude-mcp/kustomization.yaml,
+  #   3. monitoring is back up, so grafana-mcp has a Grafana to talk to.
+  # Resuming before that leaves both pods crash-looping on missing Secrets.
+  suspend: true
+  interval: 10m
+  path: ./apps/claude-mcp
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Prune off, as for grobid: nothing here is hand-made yet, but keep the
+  # cluster-wide convention until pruning is turned on everywhere.
+  prune: false
+  wait: true
+  timeout: 5m

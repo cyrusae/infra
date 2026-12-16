@@ -1,0 +1,68 @@
+---
+# Two hostnames, both meant to sit behind Cloudflare Access (service-token
+# policy) on the existing tunnel, with the Cloudflare MCP portal as the only
+# client. They also resolve on the home network through Pi-hole, so each
+# carries its own credential check here too:
+#   - mcp-grafana: the server's own bearer token (MCP_GRAFANA_SERVER_TOKEN)
+#   - mcp-k8s: Traefik basic auth (kubernetes-mcp-server has no token option
+#     short of full OAuth)
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: k8s-mcp-basic-auth
+spec:
+  basicAuth:
+    # Secret k8s-mcp-basic-auth, key "users", htpasswd format. Not in this
+    # PR; see README.md.
+    secret: k8s-mcp-basic-auth
+    # Don't pass the credential on to the MCP server.
+    removeHeader: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: k8s-mcp
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: claude-mcp-k8s-mcp-basic-auth@kubernetescrd
+spec:
+  tls:
+    - hosts:
+        - mcp-k8s.dawnfire.casa
+      secretName: mcp-k8s-tls
+  rules:
+    - host: mcp-k8s.dawnfire.casa
+      http:
+        paths:
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: k8s-mcp
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-mcp
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+    - hosts:
+        - mcp-grafana.dawnfire.casa
+      secretName: mcp-grafana-tls
+  rules:
+    - host: mcp-grafana.dawnfire.casa
+      http:
+        paths:
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana-mcp
+                port:
+                  name: http
