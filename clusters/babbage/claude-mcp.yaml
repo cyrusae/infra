@@ -5,12 +5,9 @@ metadata:
   name: claude-mcp
   namespace: flux-system
 spec:
-  # SUSPENDED until three things are true:
-  #   1. the SealedSecrets sealing key is backed up (runbook step 2),
-  #   2. the two Secrets in apps/claude-mcp/README.md are sealed and listed
-  #      in apps/claude-mcp/kustomization.yaml,
-  #   3. monitoring is back up, so grafana-mcp has a Grafana to talk to.
-  # Resuming before that leaves both pods crash-looping on missing Secrets.
+  # Resumed Dec 15, 2026. For a rebuild, keep this suspended until the
+  # sealing key is restored and the two Secrets in apps/claude-mcp/README.md
+  # are sealed and listed in apps/claude-mcp/kustomization.yaml.
   suspend: false
   interval: 10m
   path: ./apps/claude-mcp
