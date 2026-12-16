@@ -100,9 +100,62 @@ recovers on its own, but noisy).
   service token only (expect 401 from the server or Traefik), service token
   plus the server credential (expect an MCP `initialize` result).
 
-Verified Dec 15: Access passes the upstream `Authorization` header through.
-Still unverified: that claude.ai's connector OAuth works end to end with the
-portal.
+- **API-created MCP servers get no `mcp`-type Access app.** Without one, the
+  portal signs you in and then says "No allowed servers available, check your
+  Zero Trust policies", and Access logs no decision for the servers at all.
+  Policies added from the server's dashboard screen landed on the hostname
+  apps instead, which the portal doesn't check. Create the app yourself (see
+  the recipe below).
+- The API token for registering servers needs **MCP Portals: Edit**. Access
+  permissions alone get error 10000 "Authentication error".
+- Connector sign-in runs in your browser against `mcp.dawnfire.casa`. At home,
+  Pi-hole's wildcard sends that to Traefik, which 404s. Until Pi-hole forwards
+  that name upstream, connect from a phone on cellular with Tailscale off.
+
+Verified Dec 15–16: Access passes the upstream `Authorization` header through,
+and claude.ai's connector works end to end with the portal (connector name
+"Dawnfire MCP"). The smoke test passed: queries and pod listing work, and
+reading a Secret is refused.
+
+### Adding another server to the portal
+
+Four pieces, none of them done for you by the API:
+
+1. **Hostname Access app** (self-hosted) with a Service Auth policy for the
+   `claude-mcp-portal` service token, then the tunnel rule (`access:` block,
+   this app's AUD tag), then `cloudflared tunnel route dns`. In that order.
+   Restart cloudflared, then test from outside with the three `curl`s.
+2. **Register the server** through the API (token with MCP Portals: Edit):
+   `POST /accounts/{account_id}/access/ai-controls/mcp/servers` with
+   `auth_type: "bearer"` and `auth_credentials` set to a JSON-encoded
+   `{"headers": {...}}` holding `CF-Access-Client-Id`,
+   `CF-Access-Client-Secret` and the server's own `Authorization`. Then
+   `POST .../servers/{id}/sync` until it reports ready with a tool count.
+3. **Its `mcp`-type Access app**: `POST /accounts/{account_id}/access/apps`
+   with `type: "mcp"`,
+   `destinations: [{"type": "via_mcp_server_portal", "mcp_server_id": "<id>"}]`
+   and the reusable "email PIN" policy's ID in `policies`.
+4. **Add it to the portal**: Require user auth off (`on_behalf: false`), and
+   switch off any tools you don't want exposed.
+
+A new chat usually picks up the new tools. If not, reconnect the connector.
+
+### Tools that sound like writes but aren't
+
+`--disable-write` strips write *operations* but keeps some tool *names* from
+mcp-grafana's full mode. Both of these are read-only, checked Dec 16 against
+the schemas the portal serves, and are left on deliberately:
+
+- `grafana_alerting_manage_routing`: its `operation` parameter only accepts
+  `get_notification_policies`, `get_contact_points`, `get_contact_point`,
+  `get_time_intervals` and `get_time_interval`. Useful for "why did this alert
+  go there?"
+- `grafana_grafana_api_request`: its `method` parameter only accepts `GET`.
+  The fallback for anything without a dedicated tool, such as pulling a
+  dashboard's JSON for dashboards-as-code.
+
+The Viewer service account is the backstop either way: Grafana refuses writes
+from it.
 
 ## What's left out on purpose
 
