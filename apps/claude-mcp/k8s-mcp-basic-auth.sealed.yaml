@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: k8s-mcp-basic-auth
+  namespace: claude-mcp
+spec:
+  encryptedData:
+    users: AgCH/TL1LRcla1JbKquOfs72Semuuzn2VWpgjZKuK6nm44BD62F1cCQQpX2l1l6BOqclM2EmZqG5O5uxLn1e0QPz79R0yNKjdeYd2mIOG9zpvev4ENLikdTbiNqpUIANRxd7hbeqTbRwy84yATrWy+xPdGy0sKA7i9Cp7qzLveDWm7stZ+bvPaN9Y5lYMQu7Sv8OY7oxvi+FcgweMMBHHDPmrNj8AdeM32ZTHlz767IF5Ss/OkzvizWJzrOi/vwsS/FI0Tsz2epkOHtrkT+4chKEvtU0QZvIa53ah77VUWEAWf1cBmEjrO9vevVwAq2x0m/jdW0lHY3ox2Dr/vB/Ln3JJbwaPGMR1GFzVlXI2kRBEUMoY3LCdCSujDXCxnhGTV+PYUPpg3ttRxeUsHp/YJB6zXoRvwOJa//Zc/HKeu6uEUF5SifRlY4i8QqccU0etzGSq/yBVuCLXobWHuaQ4Ite0HfNSydfHD/Djl/t0YW7TqQ5Yqkd4W2CFI2O6HizV7dPNqUKfXEjybgaSYBdk2vyCWcy9K1lpxz7dUjKx6cox6V6yt6SPx+/SZ5EwvMhilhiV3TF+9FGdHgznzLl/UkrjUWMZOT6Aek/mpBTsKNVe/0yPU0P3pql9IXwnyhqOIZ+ro2l2MjrmEKC4MPG+iDWwViYJi9nSkw3SsZWhLGF8/hsFuIOO3EI7JuedCT+YQuo2HNQE/dkfVPpmpdH7wLvdUjj7bWubUCd/0Ip+3fiPOWjSHP7cGxyDIYP446YaJk9I5YRDXqiMPcZOkGycRwignkHoMs=
+  template:
+    metadata:
+      name: k8s-mcp-basic-auth
+      namespace: claude-mcp
