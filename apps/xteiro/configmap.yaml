@@ -1,6 +1,6 @@
 ---
-# Non-secret settings (see .env.example in the xteiro repo). Secrets are in
-# xteiro-env.sealed.yaml.
+# Non-secret settings (see .env.example in the xteiro repo). Secrets are the
+# three *.sealed.yaml files: Zotero, device login, Mistral.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -19,3 +19,9 @@ data:
   # OPDS download links. Traefik redirects http:// to https://, and the X4
   # doesn't follow redirects on sync uploads, so everything uses https://.
   XTEIRO_PUBLIC_URL: https://xteiro.dawnfire.casa
+  # Telemetry (see the xteiro repo's docs/DEPLOY.md "Kubernetes and telemetry").
+  # Traces and metrics go to Alloy, which forwards to Tempo and Prometheus.
+  # Logs are JSON on stdout (the image default) for Loki; not sent over OTLP.
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.monitoring.svc.cluster.local:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=prod

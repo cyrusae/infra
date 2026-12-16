@@ -3,6 +3,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: xteiro
+  annotations:
+    # Settings and secrets are read once at startup (envFrom); restart the pod
+    # when any of them change.
+    reloader.stakater.com/auto: "true"
 spec:
   # Never more than one: the server owns a SQLite sync database and writes
   # to Zotero. Recreate, not RollingUpdate: RWO Longhorn volume (see grobid).
@@ -21,6 +25,9 @@ spec:
     spec:
       # Lets an in-flight highlight import finish its page checkpoint.
       terminationGracePeriodSeconds: 60
+      # The image is built for amd64 only (babbage buildx builder).
+      nodeSelector:
+        kubernetes.io/arch: amd64
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
@@ -40,7 +47,13 @@ spec:
             - configMapRef:
                 name: xteiro-config
             - secretRef:
-                name: xteiro-env
+                name: xteiro-zotero
+            - secretRef:
+                name: xteiro-device-login
+            - secretRef:
+                # OCR only; blocked upstream for now, so the server runs without it.
+                name: xteiro-mistral
+                optional: true
           resources:
             requests:
               cpu: 100m

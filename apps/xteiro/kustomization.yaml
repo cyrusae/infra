@@ -8,13 +8,14 @@ resources:
   - namespace.yaml
   - pvc.yaml
   - configmap.yaml
-  # Sealed on Ariel from the xteiro .env (see README.md). Listed before it
-  # exists on purpose: until it's committed the Flux build fails, so the
-  # server can't start without its Zotero key and sync login.
-  - xteiro-env.sealed.yaml
+  # Sealed on Ariel (see README.md), one per thing that changes on its own.
+  - xteiro-zotero.sealed.yaml
+  - xteiro-device-login.sealed.yaml
+  - xteiro-mistral.sealed.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - prometheusrule.yaml
 
 labels:
   - includeSelectors: false
@@ -24,4 +25,4 @@ labels:
 
 images:
   - name: registry.dawnfire.casa/xteiro
-    newTag: f70e83e
+    newTag: 9e50f51
