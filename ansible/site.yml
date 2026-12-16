@@ -42,6 +42,7 @@
 # -------------------------------------------------------
 - name: Network identity and DNS -- all nodes
   hosts: homelab_nodes
+  tags: network
 
   roles:
     - network
