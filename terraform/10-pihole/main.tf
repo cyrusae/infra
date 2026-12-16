@@ -266,7 +266,7 @@ resource "kubernetes_service_v1" "pihole_dns" {
     name      = "pihole-dns"
     namespace = kubernetes_namespace_v1.pihole.metadata[0].name
     annotations = {
-      "metallb.universe.tf/loadBalancerIPs" = var.load_balancer_ip
+      "metallb.io/loadBalancerIPs" = var.load_balancer_ip
     }
   }
 

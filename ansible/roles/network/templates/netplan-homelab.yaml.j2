@@ -21,9 +21,8 @@ network:
         use-dns: false
       ra-overrides:
         use-dns: false
-      nameservers:
-        addresses:
-{% for ns in network_nameservers %}
-          - {{ ns }}
-{% endfor %}
+      # No per-link nameservers: the global DNS= in resolved.conf.d already
+      # covers every lookup. Listing them here too made
+      # /run/systemd/resolve/resolv.conf repeat each server, which goes past
+      # the kubelet's three-nameserver limit (DNSConfigForming warnings).
 {% endif %}
