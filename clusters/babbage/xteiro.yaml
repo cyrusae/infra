@@ -1,0 +1,16 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: xteiro
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./apps/xteiro
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Off, like grobid: the data PVC must never be pruned by a rename.
+  prune: false
+  wait: true
+  timeout: 5m

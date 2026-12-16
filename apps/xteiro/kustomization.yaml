@@ -1,0 +1,27 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: xteiro
+
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - configmap.yaml
+  # Sealed on Ariel from the xteiro .env (see README.md). Listed before it
+  # exists on purpose: until it's committed the Flux build fails, so the
+  # server can't start without its Zotero key and sync login.
+  - xteiro-env.sealed.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: xteiro
+      app.kubernetes.io/managed-by: flux
+
+images:
+  - name: registry.dawnfire.casa/xteiro
+    newTag: f70e83e

@@ -1,0 +1,21 @@
+---
+# Non-secret settings (see .env.example in the xteiro repo). Secrets are in
+# xteiro-env.sealed.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: xteiro-config
+data:
+  XTEIRO_DATA_DIR: /data
+  XTEIRO_TAG: to-xteink
+  XTEIRO_ON_FINISH: remove
+  XTEIRO_FINISHED_TAG: xteink-read
+  XTEIRO_SKIP_FINISHED: "0"
+  XTEIRO_ANNOTATION_TAG: xteink
+  XTEIRO_DEVICE_DELETES: delete
+  XTEIRO_PROGRESS_FIELD: Xteink-Progress
+  XTEIRO_PUSH_HIGHLIGHTS: "1"
+  XTEIRO_HIGHLIGHT_COLOR: 7FFFD4
+  # OPDS download links. Traefik redirects http:// to https://, and the X4
+  # doesn't follow redirects on sync uploads, so everything uses https://.
+  XTEIRO_PUBLIC_URL: https://xteiro.dawnfire.casa

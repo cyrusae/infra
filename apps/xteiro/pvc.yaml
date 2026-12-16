@@ -1,0 +1,17 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: xteiro-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # Holds the EPUB library, downloaded PDFs, the sync database and every
+  # build's provenance. Provenance is NOT rebuildable: it is what maps
+  # highlights from books already on the device back to Zotero. One node,
+  # no Longhorn backup target yet, so extra replicas wouldn't help; back
+  # this volume up off-node (see apps/xteiro/README.md).
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 5Gi
