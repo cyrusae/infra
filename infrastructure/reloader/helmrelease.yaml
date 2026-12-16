@@ -1,0 +1,54 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: reloader
+  namespace: flux-system
+spec:
+  interval: 1h
+  releaseName: reloader
+  targetNamespace: reloader
+  storageNamespace: reloader
+  chart:
+    spec:
+      chart: reloader
+      # Latest on the chart index as of Dec 2026 (app v1.4.25). Renovate's
+      # flux manager picks up bumps from here.
+      version: "2.2.21"
+      sourceRef:
+        kind: HelmRepository
+        name: stakater
+        namespace: flux-system
+      interval: 24h
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    reloader:
+      # Opt-in only. A workload restarts on a Secret or ConfigMap change only
+      # if it carries one of these on the Deployment's own metadata (not the
+      # pod template):
+      #   secret.reloader.stakater.com/reload: "name-a,name-b"   (targeted)
+      #   reloader.stakater.com/auto: "true"                      (everything it references)
+      # Prefer the targeted form on single-replica services with RWO PVCs,
+      # where a restart is a short outage.
+      autoReloadAll: false
+      # "annotations" restarts a pod by writing
+      # reloader.stakater.com/last-reloaded-from on the pod template. The
+      # default strategy adds an env var to every container instead, which is
+      # more invasive and is the one GitOps setups are told to avoid.
+      # If helm-controller drift detection is ever turned on, ignore that
+      # annotation in the HelmRelease or Flux will undo every reload.
+      reloadStrategy: annotations
+      watchGlobally: true
+      readOnlyRootFileSystem: true
+      deployment:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
