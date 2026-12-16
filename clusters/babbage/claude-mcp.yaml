@@ -11,7 +11,7 @@ spec:
   #      in apps/claude-mcp/kustomization.yaml,
   #   3. monitoring is back up, so grafana-mcp has a Grafana to talk to.
   # Resuming before that leaves both pods crash-looping on missing Secrets.
-  suspend: true
+  suspend: false
   interval: 10m
   path: ./apps/claude-mcp
   sourceRef:
