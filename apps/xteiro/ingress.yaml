@@ -1,0 +1,26 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: xteiro
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # The web entrypoint redirects to websecure cluster-wide; the X4 must be
+    # set to https:// (its client doesn't follow redirects on PUT).
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+    - hosts:
+        - xteiro.dawnfire.casa
+      secretName: xteiro-tls
+  rules:
+    - host: xteiro.dawnfire.casa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: xteiro
+                port:
+                  number: 8722

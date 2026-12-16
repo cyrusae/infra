@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Secrets that Terraform used to create from secrets.env, now SealedSecrets.
+# Their consumers are still Terraform modules, so they wait here; when a
+# module moves to Flux, move its file next to the app. See README.md.
+#
+# No `namespace:` here: each file keeps the namespace it was sealed for, and
+# a SealedSecret only decrypts in that namespace under that name.
+resources:
+  # Listed before the files exist on purpose, as in longhorn-ui: until
+  # seal-secrets.sh has run and the files are committed, the build fails
+  # and nothing here is applied.
+  - cloudflare-api-token.sealed.yaml
+  - pihole-password.sealed.yaml
+  - registry-htpasswd.sealed.yaml

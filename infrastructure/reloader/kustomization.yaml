@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Stakater Reloader: rolls a Deployment/StatefulSet/DaemonSet when a Secret or
+# ConfigMap it uses changes, so rotating a SealedSecret doesn't end in a
+# manual `kubectl rollout restart`. Opt-in per workload; see helmrelease.yaml.
+# Plan: Notion > Homelab > "Flux migration: why, and the to-do list".
+resources:
+  - namespace.yaml
+  - helmrepository.yaml
+  - helmrelease.yaml

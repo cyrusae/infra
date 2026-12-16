@@ -1,0 +1,48 @@
+---
+# Alerts from xteiro's own OTLP metrics (see the xteiro repo's docs/DEPLOY.md).
+# The release label is what kube-prometheus-stack's ruleSelector matches.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: xteiro
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.xteiro
+      rules:
+        - alert: XteiroPullsStopped
+          # --pull-every 15: an hour is about four missed pulls.
+          expr: time() - max(xteiro_pull_last_success_seconds{job="xteiro"}) > 3600
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: xteiro hasn't pulled from Zotero for over an hour
+            description: >-
+              Last successful pull {{ $value | humanizeDuration }} ago. New or
+              changed papers aren't reaching the reader. Check the pod log and
+              GET /status (last_pull_error).
+        - alert: XteiroNoSuccessfulPull
+          # The gauge only appears after the first successful pull, so this
+          # covers "failing since startup" and "not running / not exporting".
+          expr: absent(xteiro_pull_last_success_seconds{job="xteiro"})
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: xteiro has reported no successful pull for an hour
+            description: >-
+              Either the server is down, its telemetry isn't reaching Prometheus,
+              or every pull since it started has failed.
+        - alert: XteiroSyncWritesStuck
+          expr: max(xteiro_receipts{job="xteiro",state="retrying"}) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: xteiro has highlight/progress writes to Zotero retrying for an hour
+            description: >-
+              {{ $value }} sync receipts keep failing. They're saved and will keep
+              retrying; `kubectl -n xteiro exec deploy/xteiro -- xteiro receipts`
+              shows the error.

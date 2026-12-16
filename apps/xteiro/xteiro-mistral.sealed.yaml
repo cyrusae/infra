@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: xteiro-mistral
+  namespace: xteiro
+spec:
+  encryptedData:
+    MISTRAL_KEY: AgB+sheIQx9MnoueY6jk1v/+xrvkNZp2lW8yXFd2HeDu7dq2eTmPHK1IOMRjOmtz1p4axPIOfzrouwyqBhkT2hKA/TQRN0pWFXkVN/E596bVVzT8KtLjE1XhhJjWX60yNFPPq88RqCnLclnszdaMsuE+UndI/uQBCzM27uidpaK3/HU9pn62Kwp7TSVmxmRpa9/R3DdiLO5N78sWKXRdNlavjF4760C9lXKltyf+pySjEnZHLYwY2x4ljCrxi0mQSqBoR5ao1noJPeONkZx1d+2WNk0CJ908SNtu921bY21dFiOU1nC2Tt4X9rgjaqI3dJaDgtF7Oo52xZG8fIbYiOFQ069B4NFuWhkPpKLXyIRteJaUcD3gJgT+YfUalcdzQRH9QBkiAzAlJXNamd0u5iffsHUPI9KkvN5hPAWKLfn4GXZpSrqA4tk0DLi8ZODtHLQzhD1NSkEGTj+av0o/72EzmGPQUUBvrNL7bdKQIb/bIs2btEHUdft8MtccBQvLdlqnuIuurWFrN1o3vPqct9NlaDps8kVdvXld7W5bSDA2fZr7IyvWsaeja7QGgPlcHPGgeaju0/Lamw5JU8O11JtALG0p65UuA4cVJRox3Bq3NI7vN5Ihrr9QOk2Fb3+1utCL36gPFFfkFORuZmuXIniIbcPAF+FEF55l7WF0Jijq87n2uJklW0XHaw6X8CTBOMziz771PVnDdwV/bG45buMsQ16TLAFFhpCKfTeacuF5rNIiSLH0D+2QoXd4YKA=
+  template:
+    metadata:
+      name: xteiro-mistral
+      namespace: xteiro

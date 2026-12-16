@@ -1,0 +1,90 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: xteiro
+  annotations:
+    # Settings and secrets are read once at startup (envFrom); restart the pod
+    # when any of them change.
+    reloader.stakater.com/auto: "true"
+spec:
+  # Never more than one: the server owns a SQLite sync database and writes
+  # to Zotero. Recreate, not RollingUpdate: RWO Longhorn volume (see grobid).
+  # 0 until the laptop's data has been copied in (README "Moving over"):
+  # started on an empty volume, it would rebuild every book as a new file.
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: xteiro
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: xteiro
+    spec:
+      # Lets an in-flight highlight import finish its page checkpoint.
+      terminationGracePeriodSeconds: 60
+      # The image is built for amd64 only (babbage buildx builder).
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: xteiro
+          # Built from the xteiro repo with the babbage buildx builder;
+          # tag = xteiro commit. Bump newTag in kustomization.yaml.
+          image: registry.dawnfire.casa/xteiro
+          imagePullPolicy: IfNotPresent
+          args: ["serve", "--apply", "--pull-every", "15"]
+          ports:
+            - name: http
+              containerPort: 8722
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: xteiro-config
+            - secretRef:
+                name: xteiro-zotero
+            - secretRef:
+                name: xteiro-device-login
+            - secretRef:
+                # OCR only; blocked upstream for now, so the server runs without it.
+                name: xteiro-mistral
+                optional: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              # PDF extraction during a pull is the peak (pymupdf, big papers).
+              cpu: 2000m
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          startupProbe:
+            httpGet:
+              path: /healthcheck
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthcheck
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthcheck
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: xteiro-data
