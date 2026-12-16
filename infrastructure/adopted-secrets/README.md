@@ -46,7 +46,7 @@ terraform/seal-secrets.sh --check              # still all "match"
 kubectl get secret pihole-password -n pihole -o jsonpath='{.metadata.ownerReferences[0].kind}'   # SealedSecret
 ```
 
-**5. Take the Secrets away from Terraform. Run `state rm` first.** If you edit the `.tf` files and run `plan` or `apply` before `state rm`, Terraform sees a resource in state that's gone from the config and **deletes the live Secret**.
+**5. Take the Secrets away from Terraform. Run `state rm` first.** *(Done Dec 15, 2026. The `.tf` edits below landed in the `claude/terraform-secrets-handoff` PR.)* If you edit the `.tf` files and run `plan` or `apply` before `state rm`, Terraform sees a resource in state that's gone from the config and **deletes the live Secret**.
 
 ```sh
 (cd terraform/05-cert-manager && terraform state rm kubernetes_secret_v1.cloudflare_api_token)

@@ -39,8 +39,9 @@ Basic auth from an htpasswd file (Secret `registry-htpasswd`). Make the line wit
 
 ```bash
 htpasswd -nbB dawnfire '<password>'      # macOS has htpasswd built in
-export TF_VAR_registry_htpasswd='dawnfire:$2y$05$...'   # in secrets.env; single quotes keep the $s
 ```
+
+The Secret is a SealedSecret applied by Flux from `infrastructure/adopted-secrets/`. To change the login, put the new line in `TF_VAR_registry_htpasswd` in `secrets.env` (in single quotes, so the `$`s survive) and run `terraform/seal-secrets.sh`. Terraform itself no longer reads that variable. Reloader restarts the registry when the Secret changes, because `registry:2` reads htpasswd only at startup.
 
 The same username and password go to:
 
@@ -68,4 +69,3 @@ This module includes `gethomepage.dev/` annotations on the Ingress. When Homepag
 | `cert_issuer` | `letsencrypt-staging` | cert-manager ClusterIssuer |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |
-| `registry_htpasswd` | (required, sensitive) | htpasswd line(s), bcrypt |

@@ -21,8 +21,9 @@ Failover time: ~30-45s total (MetalLB IP reassignment + pod reschedule + Longhor
 
 ## Apply
 
+The admin password lives in Secret `pihole/pihole-password`, a SealedSecret applied by Flux from `infrastructure/adopted-secrets/`. Reloader restarts Pi-hole when it changes. To rotate it, see that directory's README.
+
 ```bash
-export TF_VAR_pihole_password="your-admin-password"
 terraform init
 terraform plan
 terraform apply
@@ -63,7 +64,6 @@ Pi-hole resolves `*.dawnfire.casa` → `192.168.4.240` (Traefik) via a dnsmasq c
 | Variable | Default | Description |
 | ---------- | --------- | ------------- |
 | `namespace` | `pihole` | Deployment namespace |
-| `pihole_password` | *(required)* | Admin panel password — pass via `TF_VAR_pihole_password` |
 | `upstream_dns_1` | `1.1.1.1` | Primary upstream DNS |
 | `upstream_dns_2` | `8.8.8.8` | Secondary upstream DNS |
 | `timezone` | `America/New_York` | Container timezone |

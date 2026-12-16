@@ -3,10 +3,9 @@
 # Apply order: Layer 3, step 4. After metallb/.
 # Traefik depends on cert-manager ClusterIssuers existing before it can issue certificates.
 #
-# Secret handling: The Cloudflare API token is passed via TF_VAR_cloudflare_api_token
-# (environment variable) and stored as a Kubernetes Secret. It will appear in Terraform
-# state (sensitive = true masks it in plan output but not in raw state files).
-# Keep state files out of git — they are gitignored.
+# Secret handling: the Cloudflare API token Secret (cert-manager/cloudflare-api-token,
+# key api-token) is a SealedSecret applied by Flux from infrastructure/adopted-secrets/.
+# Terraform only refers to it by name, so the token is no longer in Terraform state.
 
 # This needs the same -target with CRDs.
 
@@ -27,22 +26,13 @@ resource "helm_release" "cert_manager" {
   }]
 }
 
-# Cloudflare API token — used by cert-manager for DNS-01 challenge.
-# Pass via environment: export TF_VAR_cloudflare_api_token="your-token"
+# Cloudflare API token, used by cert-manager for the DNS-01 challenge.
 # Token needs: Zone:Read + DNS:Edit on dawnfire.casa.
-resource "kubernetes_secret_v1" "cloudflare_api_token" {
-  metadata {
-    name      = "cloudflare-api-token"
-    namespace = var.namespace
-  }
-
-  data = {
-    api-token = var.cloudflare_api_token
-  }
-
-  type = "Opaque"
-
-  depends_on = [helm_release.cert_manager]
+# The Secret is a SealedSecret owned by Flux (infrastructure/adopted-secrets/),
+# adopted from this module on Dec 15 2026. cert-manager reads it for each
+# challenge, so a rotated token needs no restart.
+locals {
+  cloudflare_secret_name = "cloudflare-api-token"
 }
 
 # Staging issuer — use this first to verify DNS-01 works without burning rate limits.
@@ -66,7 +56,7 @@ resource "kubernetes_manifest" "cluster_issuer_staging" {
             dns01 = {
               cloudflare = {
                 apiTokenSecretRef = {
-                  name = kubernetes_secret_v1.cloudflare_api_token.metadata[0].name
+                  name = local.cloudflare_secret_name
                   key  = "api-token"
                 }
               }
@@ -77,7 +67,7 @@ resource "kubernetes_manifest" "cluster_issuer_staging" {
     }
   }
 
-  depends_on = [kubernetes_secret_v1.cloudflare_api_token]
+  depends_on = [helm_release.cert_manager]
 }
 
 # Production issuer — use after staging confirms DNS-01 is working.
@@ -101,7 +91,7 @@ resource "kubernetes_manifest" "cluster_issuer_prod" {
             dns01 = {
               cloudflare = {
                 apiTokenSecretRef = {
-                  name = kubernetes_secret_v1.cloudflare_api_token.metadata[0].name
+                  name = local.cloudflare_secret_name
                   key  = "api-token"
                 }
               }
@@ -112,5 +102,5 @@ resource "kubernetes_manifest" "cluster_issuer_prod" {
     }
   }
 
-  depends_on = [kubernetes_secret_v1.cloudflare_api_token]
+  depends_on = [helm_release.cert_manager]
 }

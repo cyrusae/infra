@@ -9,12 +9,7 @@ Deploys cert-manager via Helm and configures Let's Encrypt DNS-01 issuers using 
 
 ## Secret Handling
 
-The Cloudflare API token is **never committed to git**. Pass it at apply time via environment variable:
-
-```bash
-export TF_VAR_cloudflare_api_token="your-cloudflare-api-token"
-terraform apply
-```
+The Cloudflare API token lives in Secret `cert-manager/cloudflare-api-token` (key `api-token`). That Secret is a SealedSecret applied by Flux from `infrastructure/adopted-secrets/`. This module only refers to it by name, so the token is not in Terraform state and no `TF_VAR_` is needed. To rotate it, see `infrastructure/adopted-secrets/README.md`.
 
 The token requires these Cloudflare permissions for `dawnfire.casa`:
 
@@ -28,7 +23,6 @@ Create a scoped token at: [https://dash.cloudflare.com/profile/api-tokens](https
 ## Apply
 
 ```bash
-export TF_VAR_cloudflare_api_token="your-token"
 terraform init
 terraform plan
 terraform apply
@@ -92,6 +86,5 @@ Common DNS-01 failures:
 | `chart_version` | `v1.21.3` | cert-manager Helm chart version. Upgrade one minor at a time; see `terraform/UPGRADES.md` |
 | `namespace` | `cert-manager` | Deployment namespace |
 | `acme_email` | `cyrus@dawnfire.casa` | Let's Encrypt account email |
-| `cloudflare_api_token` | *(required)* | Cloudflare API token — pass via `TF_VAR_cloudflare_api_token` |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |
