@@ -52,3 +52,41 @@
     state: started
   become: true
   when: (network_resolved_present | bool) or not ansible_check_mode
+
+# Restart resolved now if the drop-in changed, before networkmanager.yml or
+# networkd.yml take the per-link servers away. If the restart waited for the
+# end of the role, a task failing in between would leave the node with no
+# DNS servers at all (Gaius, Dec 2026: the lo bug failed the run, the pending
+# restart never ran, and the next run's apt update couldn't resolve anything).
+- name: Apply the resolved drop-in now
+  ansible.builtin.meta: flush_handlers
+
+# The restart above only fires when the drop-in changes. A node left stuck by
+# an earlier failed run already has the drop-in, so check what resolved is
+# actually using: its global servers must be the ones in the drop-in.
+- name: Read resolved's global DNS servers
+  ansible.builtin.command: resolvectl dns
+  register: network_resolved_global
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: network_ignore_dhcp_dns | bool
+
+- name: Note whether resolved has loaded the drop-in's servers
+  ansible.builtin.set_fact:
+    network_resolved_global_missing: >-
+      {{ network_nameservers
+         | reject('in', (network_resolved_global.stdout | default('')
+                         | regex_search('(?m)^Global:.*$') | default('', true)).split())
+         | list }}
+  when: network_ignore_dhcp_dns | bool
+
+- name: Restart systemd-resolved (drop-in written but not loaded)
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+  become: true
+  when:
+    - network_ignore_dhcp_dns | bool
+    - network_resolved_global_missing | length > 0
+    - (network_resolved_present | bool) or not ansible_check_mode
