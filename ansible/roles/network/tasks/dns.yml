@@ -8,10 +8,8 @@
 # in-cluster Pi-hole, or cluster DNS depends on one of its own pods. The
 # symlink switch below waits until it doesn't.
 
-# Restart resolved now if its drop-in changed, so the check below sees the
-# new servers.
-- name: Apply the resolved drop-in before checking
-  ansible.builtin.meta: flush_handlers
+# resolved.yml has already restarted resolved if its drop-in changed (or
+# wasn't loaded), so the check below sees the new servers.
 
 - name: Read resolved's upstream list
   ansible.builtin.slurp:
