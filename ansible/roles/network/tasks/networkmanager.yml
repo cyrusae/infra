@@ -43,15 +43,24 @@
   changed_when: true
   when: network_nm_conf.changed or (network_link_dns_left | bool)
 
-# Clear the old per-link servers on each connected device. This only
-# touches DNS; the links stay up.
+# Clear the old per-link servers on each device NetworkManager manages. This
+# only touches DNS; the links stay up.
+#
+# Match the state "connected" exactly. "connected (externally)" covers links
+# NM didn't configure (lo, CNI/flannel, VPN interfaces): NM never handed those
+# DNS servers, and resolvectl refuses to revert loopback ("Link lo is loopback
+# device"). revert runs as its own command rather than on the left of &&, so
+# set -e stops the loop if it fails on a real device.
 - name: Clear DNS servers NetworkManager already handed to systemd-resolved  # noqa: no-handler
   ansible.builtin.shell:
     executable: /bin/bash
     cmd: |
       set -euo pipefail
       nmcli -t -f DEVICE,STATE device | while IFS=: read -r dev state; do
-        case "$state" in connected*) resolvectl revert "$dev" && echo "reverted $dev" ;; esac
+        if [ "$state" = "connected" ]; then
+          resolvectl revert "$dev"
+          echo "reverted $dev"
+        fi
       done
   become: true
   changed_when: true
