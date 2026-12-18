@@ -143,9 +143,13 @@
 # Play 5: Cluster command line on control-plane servers
 # Pinned flux CLI (flux_version) and a copy of the admin kubeconfig at the
 # login user's ~/.kube/config, so flux and kubectl work over SSH without sudo.
+# Plus a clone of this repo at ~/infra (gitops_clone), fast-forwarded on every
+# SSH login, so there's something current to edit next to the CLI.
 # Servers only: agents have no admin kubeconfig.
 # Just this play, on one node:
 #   ansible-playbook -i inventory/hosts.ini site-k3s.yml --limit babbage --tags k3s_cli --ask-vault-pass
+# Just the clone:
+#   ansible-playbook -i inventory/hosts.ini site-k3s.yml --limit babbage --tags gitops_clone --ask-vault-pass
 # -------------------------------------------------------
 - name: Cluster CLI on control-plane servers
   hosts: babbage:k3s_control
@@ -154,6 +158,8 @@
 
   roles:
     - k3s_cli
+    - role: gitops_clone
+      tags: gitops_clone
 
 # -------------------------------------------------------
 # Play 6: Pull access to the in-cluster registry

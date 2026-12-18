@@ -1,0 +1,79 @@
+---
+# roles/gitops_clone/tasks/main.yml
+# A clone of this repo in the login user's home on control-plane servers,
+# kept fresh on every login, for editing manifests over SSH next to the
+# flux CLI from k3s_cli.
+#
+# Updates are fast-forward only, both here and at login. That deliberately
+# avoids ansible.builtin.git with update: true: on an existing clone it does
+# `checkout --force` plus `reset --hard` to the remote branch, which would
+# silently drop unpushed commits made on the node. A clone that has diverged
+# or has conflicting local edits is left alone and reported instead.
+
+# --- Clone --------------------------------------------------------------------
+# update: false means this only ever clones. Existing clones go through the
+# fast-forward task below.
+- name: Clone the GitOps repo
+  ansible.builtin.git:
+    repo: "{{ gitops_clone_repo }}"
+    dest: "{{ gitops_clone_dest }}"
+    version: "{{ gitops_clone_branch }}"
+    update: false
+  register: gitops_clone_clone
+
+# --- Push over SSH ------------------------------------------------------------
+- name: Push over SSH (agent forwarding), fetch over HTTPS
+  community.general.git_config:
+    name: remote.origin.pushurl
+    value: "{{ gitops_clone_push_url }}"
+    scope: local
+    repo: "{{ gitops_clone_dest }}"
+  # --check doesn't create the clone, so there's no repo to configure yet.
+  when: not (ansible_check_mode and gitops_clone_clone is changed)
+
+# --- Fast-forward an existing clone -------------------------------------------
+# Same thing the login hook does, so a fresh Ansible run also leaves the clone
+# current. Never fails the play: a diverged clone is a note, not an outage.
+# noqa: the git module has no fast-forward-only update (see the top of this file).
+- name: Fast-forward the clone
+  ansible.builtin.command: git -C {{ gitops_clone_dest | quote }} pull --ff-only  # noqa: command-instead-of-module
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+  register: gitops_clone_pull
+  changed_when:
+    - gitops_clone_pull.rc == 0
+    - "'Already up to date' not in gitops_clone_pull.stdout"
+  failed_when: false
+  when:
+    - not ansible_check_mode
+    - gitops_clone_clone is not changed   # a clone made just now is already current
+
+- name: Say why the clone didn't update
+  ansible.builtin.debug:
+    msg: >-
+      {{ gitops_clone_dest }} on {{ inventory_hostname }} couldn't fast-forward
+      (diverged from origin/{{ gitops_clone_branch }}, or local edits in the way).
+      Left as is. git said: {{ gitops_clone_pull.stderr | default('') | trim }}
+  when:
+    - gitops_clone_pull.rc is defined
+    - gitops_clone_pull.rc != 0
+
+# --- Pull on login ------------------------------------------------------------
+# ~/.zprofile runs for zsh login shells: SSH and mosh sessions, but not
+# `ssh host cmd`, Ansible's own connections, or new tmux/zellij panes.
+# It isn't one of the stowed dotfiles (.zshrc and .zshenv are symlinks into
+# ~/.dotfiles), so writing it doesn't dirty the dotfiles clone. If a .zprofile
+# is ever added to the dotfiles' zsh package, move this block there instead:
+# stow will refuse to replace this real file.
+- name: Pull the GitOps clone on login
+  ansible.builtin.blockinfile:
+    path: "{{ ansible_facts['env']['HOME'] }}/.zprofile"
+    create: true
+    mode: "0644"
+    marker: "# {mark} ANSIBLE MANAGED: gitops_clone pull on login"
+    block: |
+      if [[ -d {{ gitops_clone_dest | quote }}/.git ]]; then
+        GIT_TERMINAL_PROMPT=0 timeout {{ gitops_clone_login_timeout }} \
+          git -C {{ gitops_clone_dest | quote }} pull --ff-only -q 2>/dev/null \
+          || echo "⚠ {{ gitops_clone_dest }} didn't update (offline, diverged, or local edits in the way)" >&2
+      fi
