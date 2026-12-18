@@ -23,6 +23,7 @@ After this playbook succeeds, nodes are ready for K3s bootstrap (Layer 2).
 7. k3s_secondary
 8. k3s_agent
 9. k3s_cli
+10. gitops_clone
 ```
 
 ### File tree
@@ -80,9 +81,21 @@ ansible/
     │   └── templates/
     │       └── k3s-config.yaml.j2   # server, token, node-ip, tls-san, disable traefik
     │
-    └── k3s_cli/
-        └── tasks/main.yml            # control-plane servers: pinned flux CLI (flux_version), admin kubeconfig -> ~/.kube/config for the login user
+    ├── k3s_cli/
+    │   └── tasks/main.yml            # control-plane servers: pinned flux CLI (flux_version), admin kubeconfig -> ~/.kube/config for the login user
+    │
+    └── gitops_clone/
+        ├── defaults/main.yml         # repo URLs (fetch HTTPS, push SSH), branch, ~/infra, login pull timeout
+        └── tasks/main.yml            # control-plane servers: clone this repo, fast-forward only, pull on login via ~/.zprofile
 ```
+
+### The GitOps clone on control-plane servers
+
+`gitops_clone` (Play 5 of `site-k3s.yml`, with `k3s_cli`) keeps a clone of this repo at `~/infra` on Babbage and any `[k3s_control]` host. Every SSH or mosh login fast-forwards it, with a 10-second cap so a dead network can't hang the login. If it can't fast-forward, the login prints a warning and leaves the clone alone.
+
+- **Fetch is HTTPS, push is SSH.** Pulls need no credentials. Pushes are signed by your own key through agent forwarding, so connect with `ssh -A babbage` when you mean to push. No key that can write to this repo lives on the node.
+- **Fast-forward only, never reset.** Unpushed commits or edits made on the node are never overwritten, by the login hook or by Ansible.
+- **Edit, commit, push, reconcile.** Don't `kubectl apply` from the clone; push and run `flux reconcile source git flux-system` so the remote stays the only source of truth.
 
 ## Before Running
 
