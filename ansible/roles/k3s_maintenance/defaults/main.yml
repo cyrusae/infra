@@ -1,0 +1,15 @@
+---
+# roles/k3s_maintenance/defaults/main.yml
+# Shared steps for ops-reboot.yml and ops-k3s-upgrade.yml. Nothing here runs
+# from site.yml; each file is pulled in with include_role + tasks_from.
+
+# How long `kubectl drain` may take before giving up and uncordoning.
+# Longhorn can hold a drain while a volume's only replica is on the node.
+k3s_maintenance_drain_timeout: 300s
+
+# How long health.yml waits for pods and Flux to settle, in 10-second tries.
+k3s_maintenance_settle_retries: 60   # 10 minutes
+
+# false: health.yml reports what's still unhealthy and carries on.
+# true: it fails the run instead.
+k3s_maintenance_strict: false
