@@ -1,8 +1,37 @@
 ---
 # roles/storage/defaults/main.yml
 
+# --- One drive at /mnt/storage (every node today) ---------------------------
+#
 # The block device (or partition) to use for /mnt/storage, without /dev/,
 # e.g. "sdb", "nvme1n1" or "sdb1". Set it per node in host_vars.
 # Left empty, the role only reports which device it would pick and changes
 # nothing, so running site.yml can never format or mount a disk you didn't name.
+# Ignored when storage_disks (below) is set.
 storage_device: ""
+
+# --- More than one drive (e.g. Turing) --------------------------------------
+#
+# A list of drives to mount, one entry each. Leave it empty and the role
+# behaves exactly as before: one drive, storage_device, at /mnt/storage.
+# Set it in host_vars and storage_device is ignored for that node.
+#
+# Each entry:
+#   device:  required. A stable path, preferably /dev/disk/by-id/... (survives
+#            drives being added or reordered). A bare name like "sdb" also
+#            works but can point at a different drive after a hardware change.
+#   path:    required. Absolute mount point, e.g. /mnt/media.
+#   fstype:  optional. Filesystem to create IF the device is blank (default ext4).
+#            An existing filesystem is mounted as whatever it already is.
+#   label:   optional. Filesystem label, set only when the role creates the
+#            filesystem (ext4 allows 16 characters).
+#   opts:    optional. fstab mount options (default "defaults"). Add "nofail"
+#            for a drive the machine should still boot without.
+#
+# Example:
+# storage_disks:
+#   - device: /dev/disk/by-id/ata-ST8000VN004-XXXXXX_SERIAL
+#     path: /mnt/media
+#     label: media
+#     opts: defaults,nofail
+storage_disks: []
