@@ -1,0 +1,65 @@
+---
+# roles/k3s_maintenance/tasks/health.yml
+# After a reboot or upgrade: waits for pods and Flux to settle, then reports.
+# Run against k3s_primary_host (or delegate there). Reports by default;
+# k3s_maintenance_strict=true makes leftover problems fail the run.
+#
+# "Unhealthy pod": not Completed, and either not Running or not every
+# container ready (READY 1/2). Flux: any Kustomization or HelmRelease whose
+# READY column isn't True.
+
+- name: Wait for every pod to be Running and ready (or Completed)
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      k3s kubectl get pods -A --no-headers \
+        | awk '{ split($3, r, "/");
+                 if ($4 != "Completed" && ($4 != "Running" || r[1] != r[2]))
+                   print $1 "/" $2 "  " $3 "  " $4 }'
+    executable: /bin/bash
+  become: true
+  register: k3s_maintenance_bad_pods
+  until: k3s_maintenance_bad_pods.rc == 0 and k3s_maintenance_bad_pods.stdout == ""
+  retries: "{{ k3s_maintenance_settle_retries }}"
+  delay: 10
+  changed_when: false
+  failed_when: false
+  check_mode: false   # read-only
+
+- name: Read Flux status
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      k3s kubectl get \
+        kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io \
+        -A --no-headers \
+        | awk '$4 != "True" { print $1 "/" $2 "  READY=" $4 }'
+    executable: /bin/bash
+  become: true
+  register: k3s_maintenance_bad_flux
+  until: k3s_maintenance_bad_flux.rc == 0 and k3s_maintenance_bad_flux.stdout == ""
+  retries: 18   # 3 minutes; Flux retries on its own interval, so this mostly waits for it
+  delay: 10
+  changed_when: false
+  failed_when: false
+  check_mode: false   # read-only
+
+- name: Report cluster health
+  ansible.builtin.debug:
+    msg:
+      pods: >-
+        {{ k3s_maintenance_bad_pods.stdout_lines
+           if k3s_maintenance_bad_pods.stdout_lines | default([]) | length > 0
+           else 'all Running and ready, or Completed' }}
+      flux: >-
+        {{ k3s_maintenance_bad_flux.stdout_lines
+           if k3s_maintenance_bad_flux.stdout_lines | default([]) | length > 0
+           else 'every Kustomization and HelmRelease Ready' }}
+
+- name: Fail on leftover problems (strict mode only)
+  ansible.builtin.assert:
+    that:
+      - k3s_maintenance_bad_pods.stdout | default('x') == ""
+      - k3s_maintenance_bad_flux.stdout | default('x') == ""
+    fail_msg: "Cluster didn't settle; see the report above."
+  when: k3s_maintenance_strict | bool

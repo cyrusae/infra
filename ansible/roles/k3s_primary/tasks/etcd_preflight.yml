@@ -1,0 +1,82 @@
+---
+# roles/k3s_primary/tasks/etcd_preflight.yml
+# Stops the run if etcd lists a member that isn't this node or in [k3s_control].
+#
+# Included by main.yml on every run, and by the ops-*.yml playbooks before
+# anything that restarts k3s (reboot, upgrade):
+#   - name: Run the etcd membership pre-flight
+#     ansible.builtin.include_role:
+#       name: k3s_primary
+#       tasks_from: etcd_preflight
+#
+# Reads the installed k3s version itself when main.yml hasn't already.
+
+# A skipped task still overwrites its register: variable, so this registers
+# under its own name and copies the result over only when it actually ran.
+- name: Read installed K3s version (when main.yml hasn't)
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_primary_preflight_version
+  changed_when: false
+  failed_when: false
+  check_mode: false   # read-only
+  when: k3s_primary_installed is not defined
+
+- name: Keep the version for the checks below
+  ansible.builtin.set_fact:
+    k3s_primary_installed: "{{ k3s_primary_preflight_version }}"
+  when: k3s_primary_installed is not defined
+
+# --- etcd membership pre-flight (every run on an existing install) -----------
+# etcd needs a majority of its members to start. A member left behind by a node
+# that was removed or moved to [k3s_agents] (Kabandha, Dec 2026) means Babbage
+# alone is not a majority, and k3s hangs in "activating" on its next restart.
+# The local, serializable member list answers even without a majority.
+- name: Check etcdctl is present
+  ansible.builtin.stat:
+    path: /usr/local/bin/etcdctl
+  register: k3s_primary_etcdctl
+  when: k3s_primary_installed.rc == 0
+
+- name: Read etcd members (local view, works without quorum)
+  ansible.builtin.command: >-
+    /usr/local/bin/etcdctl
+    --endpoints=https://127.0.0.1:2379
+    --cacert=/var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
+    --cert=/var/lib/rancher/k3s/server/tls/etcd/server-client.crt
+    --key=/var/lib/rancher/k3s/server/tls/etcd/server-client.key
+    --command-timeout=10s
+    member list --consistency=s -w json
+  become: true
+  register: k3s_primary_etcd_members
+  changed_when: false
+  failed_when: false
+  check_mode: false   # read-only
+  when:
+    - k3s_primary_installed.rc == 0
+    - k3s_primary_etcdctl.stat.exists | default(false)
+
+- name: Stop if etcd lists a member that isn't Babbage or in [k3s_control]
+  ansible.builtin.assert:
+    that: k3s_primary_unexpected_members | length == 0
+    fail_msg: >-
+      etcd on {{ inventory_hostname }} lists members at {{ k3s_primary_member_ips | join(', ') }},
+      but the inventory only expects {{ k3s_primary_expected_ips | join(', ') }}
+      ({{ inventory_hostname }} plus [k3s_control]). Unexpected: {{ k3s_primary_unexpected_members | join(', ') }}.
+      With a stale member, etcd may not reach a majority and k3s can hang on restart.
+      If k3s is running: etcdctl member remove <id> for each stale member.
+      If k3s is stuck in "activating" on a single-server cluster: sudo systemctl stop k3s,
+      then sudo k3s server --cluster-reset, then sudo systemctl start k3s.
+      Runbook: Notion, Homelab > "k3s upgrade: 1.35 to 1.37" > Pre-flight.
+    success_msg: "etcd members match the inventory: {{ k3s_primary_member_ips | join(', ') }}"
+  vars:
+    k3s_primary_expected_ips: >-
+      {{ ([inventory_hostname] + (groups['k3s_control'] | default([])))
+         | map('extract', hostvars, 'ansible_host') | list }}
+    k3s_primary_member_ips: >-
+      {{ (k3s_primary_etcd_members.stdout | from_json).members | default([])
+         | map(attribute='peerURLs') | flatten
+         | map('urlsplit', 'hostname') | unique | list }}
+    k3s_primary_unexpected_members: "{{ k3s_primary_member_ips | difference(k3s_primary_expected_ips) }}"
+  when:
+    - k3s_primary_installed.rc == 0
+    - k3s_primary_etcd_members.rc | default(1) == 0

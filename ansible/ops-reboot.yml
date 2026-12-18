@@ -1,0 +1,197 @@
+---
+# ops-reboot.yml -- reboot nodes without surprising the cluster
+#
+# A procedure, not a desired state: site.yml says what a node should look
+# like; ops-*.yml playbooks do an operation the same way every time.
+# They live next to site.yml rather than in a subfolder because Ansible only
+# loads group_vars/ from beside the playbook or beside the inventory.
+#
+# Usage:
+#   One node:
+#     ansible-playbook -i inventory/hosts.ini ops-reboot.yml --ask-vault-pass --limit aida
+#   Patch day, every node that asks for a reboot (/var/run/reboot-required),
+#   workers first, Babbage last:
+#     ansible-playbook -i inventory/hosts.ini ops-reboot.yml --ask-vault-pass -e only_if_needed=true
+#   Babbage without the confirmation prompt:
+#     ... --limit babbage -e confirm=yes
+#
+# Workers: drain -> reboot -> wait for Ready -> uncordon, one at a time.
+# Babbage: etcd member check -> snapshot copied to the control machine ->
+#   confirm -> reboot -> wait for the API -> check isolcpus and /mnt/storage
+#   -> wait for pods and Flux to settle. No drain: it's the only control
+#   plane, and most workloads are pinned to it anyway.
+
+# -------------------------------------------------------
+# Play 1: everything except the control plane, one at a time
+# -------------------------------------------------------
+- name: Reboot worker nodes one at a time
+  hosts: homelab_nodes:!babbage:!k3s_control
+  gather_facts: false
+  serial: 1
+
+  pre_tasks:
+    # A laptop that's off shouldn't stop the rest of patch day.
+    - name: Check the node is reachable
+      ansible.builtin.ping:
+      ignore_unreachable: true
+      register: ops_reboot_ping
+
+    - name: Skip an unreachable node
+      ansible.builtin.meta: end_host
+      when: ops_reboot_ping.unreachable | default(false)
+
+    - name: Check whether this node asks for a reboot
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: ops_reboot_required
+
+    - name: Skip nodes that don't need one (only_if_needed=true)
+      ansible.builtin.meta: end_host
+      when:
+        - only_if_needed | default(false) | bool
+        - not ops_reboot_required.stat.exists
+
+    - name: Drain the node
+      ansible.builtin.include_role:
+        name: k3s_maintenance
+        tasks_from: drain
+
+  tasks:
+    - name: Reboot
+      ansible.builtin.reboot:
+        msg: "Rebooting from ops-reboot.yml"
+        reboot_timeout: 900
+        post_reboot_delay: 15
+      become: true
+
+  post_tasks:
+    - name: Wait for Ready and uncordon
+      ansible.builtin.include_role:
+        name: k3s_maintenance
+        tasks_from: uncordon
+
+    - name: Read the running kernel
+      ansible.builtin.command: uname -r
+      register: ops_reboot_kernel
+      changed_when: false
+
+    - name: Show the running kernel
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} is back on {{ ops_reboot_kernel.stdout }}"
+
+# -------------------------------------------------------
+# Play 2: Babbage, the single control plane
+# -------------------------------------------------------
+- name: Reboot the control plane (Babbage)
+  hosts: babbage
+  gather_facts: false
+
+  pre_tasks:
+    - name: Check whether Babbage asks for a reboot
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: ops_reboot_required
+
+    - name: Skip Babbage if it doesn't need one (only_if_needed=true)
+      ansible.builtin.meta: end_host
+      when:
+        - only_if_needed | default(false) | bool
+        - not ops_reboot_required.stat.exists
+
+    # A stale etcd member is what hung k3s in "activating" on Dec 14.
+    # A reboot is a k3s restart, so check before, not after.
+    - name: Run the etcd membership pre-flight
+      ansible.builtin.include_role:
+        name: k3s_primary
+        tasks_from: etcd_preflight
+
+    - name: Stop if etcd membership couldn't be read
+      ansible.builtin.fail:
+        msg: >-
+          Couldn't read Babbage's etcd member list
+          ({{ k3s_primary_etcd_members.stderr | default('etcdctl missing') }}).
+          Rebooting with etcd in an unknown state risks k3s not coming back.
+          Fix that first, or pass -e force=true if you know why.
+      when:
+        - k3s_primary_etcd_members.rc | default(1) != 0
+        - not (force | default(false) | bool)
+
+    - name: Snapshot etcd and copy it off Babbage
+      ansible.builtin.include_role:
+        name: k3s_primary
+        tasks_from: snapshot
+      vars:
+        k3s_primary_snapshot_name: pre-reboot
+
+    - name: Confirm
+      ansible.builtin.pause:
+        prompt: >-
+          About to reboot Babbage. For a few minutes the Kubernetes API,
+          Pi-hole (house DNS falls back to 1.1.1.1 if the Eero hands it out
+          second), every ingress and Babbage's Tailscale exit node will be
+          down; Aida keeps the subnet route up. Press Enter to go on, or
+          Ctrl-C then A to abort
+      when: confirm | default('no') != 'yes'
+
+  tasks:
+    - name: Reboot Babbage
+      ansible.builtin.reboot:
+        msg: "Rebooting from ops-reboot.yml"
+        reboot_timeout: 1200   # GPU driver and k3s take a while
+        post_reboot_delay: 30
+      become: true
+
+  post_tasks:
+    - name: Wait for the Kubernetes API
+      ansible.builtin.command: k3s kubectl get --raw /readyz
+      become: true
+      register: ops_reboot_api
+      until: ops_reboot_api.rc == 0
+      retries: 36
+      delay: 10
+      changed_when: false
+
+    - name: Wait for Babbage to report Ready
+      ansible.builtin.command: >-
+        k3s kubectl get node {{ inventory_hostname }}
+        -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+      become: true
+      register: ops_reboot_ready
+      until: ops_reboot_ready.stdout == "True"
+      retries: 30
+      delay: 10
+      changed_when: false
+
+    # babbage_quirks writes isolcpus into GRUB; this proves the running
+    # kernel actually got it (KB - Babbage Mystery Reboots).
+    - name: Read the kernel command line
+      ansible.builtin.slurp:
+        src: /proc/cmdline
+      register: ops_reboot_cmdline
+
+    - name: Check isolcpus survived the reboot
+      ansible.builtin.assert:
+        that: "'isolcpus=' ~ isolcpus in (ops_reboot_cmdline.content | b64decode)"
+        fail_msg: >-
+          /proc/cmdline has no isolcpus={{ isolcpus }}. The bad cores are in
+          use again. Re-run site.yml --limit babbage (babbage_quirks), then reboot.
+        success_msg: "isolcpus={{ isolcpus }} is active."
+      when: isolcpus is defined
+
+    - name: Check /mnt/storage is mounted
+      ansible.builtin.command: mountpoint -q /mnt/storage
+      register: ops_reboot_storage
+      changed_when: false
+      failed_when: false
+
+    - name: Warn if /mnt/storage isn't mounted
+      ansible.builtin.debug:
+        msg: >-
+          /mnt/storage isn't a mountpoint. Longhorn writes to /mnt/storage/longhorn,
+          so it is now filling the OS disk. Check /etc/fstab and `sudo mount -a`.
+      when: ops_reboot_storage.rc != 0
+
+    - name: Wait for pods and Flux to settle
+      ansible.builtin.include_role:
+        name: k3s_maintenance
+        tasks_from: health
