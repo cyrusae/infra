@@ -44,6 +44,10 @@ spec:
               containerPort: 8722
               protocol: TCP
           envFrom:
+            # Where telemetry goes (components/otel). First, so xteiro-config
+            # could override a value.
+            - configMapRef:
+                name: otel-env
             - configMapRef:
                 name: xteiro-config
             - secretRef:
