@@ -25,6 +25,8 @@
 # Does nothing on a node where /mnt/storage is already mounted.
 # Otherwise it only reports a candidate disk, unless storage_device
 # is set in that node's host_vars. Formats only a blank device.
+# Nodes with several drives (Turing) list them in storage_disks
+# instead: one mount point each, same checks per drive.
 #   ansible-playbook -i inventory/hosts.ini site.yml --tags storage --limit <node>
 # -------------------------------------------------------
 - name: Storage drive -- all nodes

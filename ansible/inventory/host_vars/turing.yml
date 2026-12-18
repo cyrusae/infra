@@ -1,0 +1,33 @@
+---
+# Turing-specific vars
+#
+# Turing isn't in inventory/hosts.ini yet (commented out until it's
+# reinstalled), so nothing in this file runs until it is.
+
+# Storage (roles/storage). Two drives, two mounts, no pooling:
+#   8TB IronWolf -> /mnt/media   media library (mostly not backed up)
+#   4TB IronWolf -> /mnt/backup  backup target for cluster data
+#                                (Longhorn backups, etcd snapshots,
+#                                terraform_state dumps) plus hand-picked media
+# /mnt/storage still exists as a plain folder on the OS disk, like on every
+# node, so Longhorn's default disk would land there (see PR notes).
+#
+# Before the first run, swap in the real IDs. After the shop install:
+#   ls -l /dev/disk/by-id/ | grep -v part
+# and use the ata-ST8000VN... and ata-ST4000VN... entries (whole disk, no
+# -part suffix). Blank drives get formatted ext4 with the label below;
+# anything already on them stops the run instead.
+#
+# nofail: Turing still boots if one of these drives dies or is unplugged.
+# Anything that writes to /mnt/media or /mnt/backup while the drive is
+# missing writes to the OS disk instead; the role refuses to mount over a
+# non-empty folder on its next run, which is how you'd find out.
+storage_disks:
+  - device: /dev/disk/by-id/REPLACE-WITH-8TB-ID
+    path: /mnt/media
+    label: media
+    opts: defaults,nofail
+  - device: /dev/disk/by-id/REPLACE-WITH-4TB-ID
+    path: /mnt/backup
+    label: backup
+    opts: defaults,nofail

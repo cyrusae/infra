@@ -1,0 +1,239 @@
+---
+# roles/storage/tasks/disk.yml
+#
+# One storage drive. Included once per entry in storage_disks_effective
+# (see main.yml), with the entry as storage_disk.
+#
+# For the legacy entry (no storage_disks set) the device name is
+# storage_device, given without /dev/, exactly as before.
+
+- name: Name this drive's device and mount point
+  ansible.builtin.set_fact:
+    storage_path: "{{ storage_disk.path | regex_replace('/+$', '') }}"
+    storage_dev: >-
+      {{
+        '' if (storage_disk.device | default('') | length == 0)
+        else (storage_disk.device if storage_disk.device is match('^/')
+              else '/dev/' ~ storage_disk.device)
+      }}
+    storage_new_fstype: "{{ storage_disk.fstype | default('ext4') }}"
+    storage_label: "{{ storage_disk.label | default('') }}"
+    storage_opts: "{{ storage_disk.opts | default('defaults') }}"
+    # Where to tell the user to set the device in messages.
+    storage_var_hint: "{{ 'storage_device' if storage_disk.legacy | default(false) else 'storage_disks' }}"
+
+# -------------------------------------------------------
+# Always safe: ensure the mount point exists
+# -------------------------------------------------------
+- name: Ensure the mount point exists -- {{ storage_path }}
+  ansible.builtin.file:
+    path: "{{ storage_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+# -------------------------------------------------------
+# Guard: check if already mounted -- if yes, skip everything below
+# -------------------------------------------------------
+- name: Check whether the mount point is already mounted -- {{ storage_path }}
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ storage_path }}"]
+  register: storage_mounted
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# -------------------------------------------------------
+# The OS disk -- only when NOT already mounted
+# -------------------------------------------------------
+- name: Look for the OS disk and a storage drive -- {{ storage_path }}
+  when: storage_mounted.rc != 0
+  become: true
+  block:
+
+    # The whole disk(s) under / , found by walking up from the root mount.
+    # Works for plain partitions, LVM (Ubuntu's default) and LUKS, where the
+    # root device is /dev/mapper/... and has no disk name of its own.
+    - name: Identify the OS disk
+      ansible.builtin.shell: >-
+        set -o pipefail;
+        lsblk -nrso NAME,TYPE "$(findmnt -nvo SOURCE /)" | awk '$2 == "disk" {print $1}'
+      args:
+        executable: /bin/bash
+      register: storage_os_disks
+      changed_when: false
+      check_mode: false
+
+    - name: Fail if the OS disk could not be found
+      ansible.builtin.fail:
+        msg: "Could not work out which disk holds / on {{ inventory_hostname }}. Not touching any drive."
+      when: storage_os_disks.stdout_lines | length == 0
+
+    # Largest fixed disk that isn't the OS disk or a virtual device.
+    # Only a suggestion: nothing is formatted or mounted from this.
+    - name: Find the largest non-OS disk
+      ansible.builtin.set_fact:
+        storage_candidate: >-
+          {{
+            ansible_facts['devices']
+            | dict2items
+            | selectattr('value.removable', 'equalto', '0')
+            | rejectattr('key', 'in', storage_os_disks.stdout_lines)
+            | rejectattr('key', 'search', '^(loop|sr|zram|dm-|md|ram)')
+            | sort(attribute='value.sectors', reverse=True)
+            | map(attribute='key')
+            | first
+            | default('')
+          }}
+      when: storage_dev | length == 0
+
+    - name: Report the candidate when no storage_device is set
+      ansible.builtin.debug:
+        msg: >-
+          {{ storage_path }} is not mounted on {{ inventory_hostname }}, and storage_device
+          isn't set, so nothing was changed. OS disk: {{ storage_os_disks.stdout_lines | join(', ') }}.
+          {% if storage_candidate | length > 0 %}Largest other disk: {{ storage_candidate }}
+          ({{ ansible_facts['devices'][storage_candidate]['size'] }}). To use it, set
+          storage_device: "{{ storage_candidate }}" in host_vars/{{ inventory_hostname }}.yml
+          after checking it with `lsblk -f`.{% else %}No other disk found; {{ storage_path }}
+          stays a directory on the OS disk.{% endif %}
+      when: storage_dev | length == 0
+
+# -------------------------------------------------------
+# Setup -- only when NOT mounted AND a device is named
+# -------------------------------------------------------
+- name: Set up the named drive for {{ storage_path }}
+  when:
+    - storage_mounted.rc != 0
+    - storage_dev | length > 0
+  become: true
+  block:
+
+    # Mounting over a non-empty directory hides what's in it (e.g. Longhorn
+    # data written while /mnt/storage was a plain directory on the OS disk).
+    - name: Check whether the mount point already has files in it -- {{ storage_path }}
+      ansible.builtin.find:
+        paths: "{{ storage_path }}"
+        file_type: any
+        hidden: true
+      register: storage_existing_files
+
+    - name: Fail if the mount point already has files in it -- {{ storage_path }}
+      ansible.builtin.fail:
+        msg: >-
+          {{ storage_path }} on {{ inventory_hostname }} isn't a mount point but already holds
+          {{ storage_existing_files.matched }} entries. Mounting a drive there would hide them.
+          Move them off (or onto the new drive) by hand first.
+      when: storage_existing_files.matched > 0
+
+    # follow: a /dev/disk/by-id link that points nowhere counts as missing.
+    - name: Check that the named device exists
+      ansible.builtin.stat:
+        path: "{{ storage_dev }}"
+        follow: true
+      register: storage_device_stat
+
+    - name: Fail if the named device is missing
+      ansible.builtin.fail:
+        msg: >-
+          {{ storage_var_hint }} names '{{ storage_disk.device }}' for {{ storage_path }}, but
+          {{ storage_dev }} doesn't exist on {{ inventory_hostname }}.
+          `ls -l /dev/disk/by-id/` lists the stable names.
+      when: not storage_device_stat.stat.exists
+
+    # The disk that owns the named device (itself, if it's a whole disk).
+    - name: Find the disk that holds the named device
+      ansible.builtin.shell: >-
+        set -o pipefail;
+        lsblk -nrso NAME,TYPE "$(readlink -f {{ storage_dev | quote }})" | awk '$2 == "disk" {print $1}'
+      args:
+        executable: /bin/bash
+      register: storage_device_disks
+      changed_when: false
+      check_mode: false
+
+    - name: Fail if the named device is on the OS disk
+      ansible.builtin.fail:
+        msg: >-
+          {{ storage_dev }} for {{ storage_path }} is on the OS disk
+          ({{ storage_os_disks.stdout_lines | join(', ') }}). Aborting to prevent data loss.
+      when: storage_device_disks.stdout_lines | intersect(storage_os_disks.stdout_lines) | length > 0
+
+    # Every signature wipefs knows: filesystems, partition tables, LVM, RAID,
+    # LUKS. Empty output means the device is blank as far as Linux can tell.
+    - name: List signatures on the named device
+      ansible.builtin.command:
+        argv: [wipefs, --no-act, --noheadings, --output, TYPE, "{{ storage_dev }}"]
+      register: storage_signatures
+      changed_when: false
+      check_mode: false
+
+    - name: Check for partitions on the named device
+      ansible.builtin.command:
+        argv: [lsblk, -nro, "NAME,TYPE", "{{ storage_dev }}"]
+      register: storage_children
+      changed_when: false
+      check_mode: false
+
+    - name: Fail if the named device holds something other than a filesystem to mount
+      ansible.builtin.fail:
+        msg: >-
+          {{ storage_dev }} on {{ inventory_hostname }} isn't blank
+          (signatures: {{ storage_signatures.stdout_lines | join(', ') or 'none' }};
+          partitions: {{ 'yes' if storage_children.stdout_lines | length > 1 else 'no' }}).
+          Not formatting it. If one partition should be {{ storage_path }}, name that
+          partition in {{ storage_var_hint }} (e.g. sdb1, or a /dev/disk/by-id/...-part1 path).
+          If the disk should be wiped, do that by hand first.
+      when: >-
+        storage_children.stdout_lines | length > 1
+        or (storage_signatures.stdout_lines | length > 0
+            and storage_signatures.stdout_lines | reject('in', ['ext4', 'ext3', 'xfs', 'btrfs']) | list | length > 0)
+
+    - name: Create a filesystem on the blank device -- {{ storage_new_fstype }}
+      community.general.filesystem:
+        fstype: "{{ storage_new_fstype }}"
+        dev: "{{ storage_dev }}"
+        opts: "{{ ('-L ' ~ (storage_label | quote)) if storage_label | length > 0 else omit }}"
+      when: storage_signatures.stdout_lines | length == 0
+
+    - name: Read the filesystem type
+      ansible.builtin.command:
+        argv: [blkid, -s, TYPE, -o, value, "{{ storage_dev }}"]
+      register: storage_fstype
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    # UUID rather than device path, so fstab survives drive additions
+    # that might shift device names.
+    - name: Get UUID of the storage device
+      ansible.builtin.command:
+        argv: [blkid, -s, UUID, -o, value, "{{ storage_dev }}"]
+      register: storage_uuid
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: Note that a dry run can't mount a device it hasn't formatted
+      ansible.builtin.debug:
+        msg: "Dry run: {{ storage_dev }} would be formatted {{ storage_new_fstype }} and mounted at {{ storage_path }}."
+      when: ansible_check_mode and storage_uuid.stdout | length == 0
+
+    - name: Fail if UUID could not be retrieved
+      ansible.builtin.fail:
+        msg: "Could not retrieve UUID for {{ storage_dev }}. Check the device manually."
+      when: not ansible_check_mode and storage_uuid.stdout | length == 0
+
+    # state: mounted means: mount it now AND persist it in fstab.
+    - name: Mount the drive and persist it in fstab -- {{ storage_path }}
+      ansible.posix.mount:
+        path: "{{ storage_path }}"
+        src: "UUID={{ storage_uuid.stdout }}"
+        fstype: "{{ storage_fstype.stdout | default(storage_new_fstype, true) }}"
+        opts: "{{ storage_opts }}"
+        dump: "0"
+        passno: "2"
+        state: mounted
+      when: storage_uuid.stdout | length > 0
