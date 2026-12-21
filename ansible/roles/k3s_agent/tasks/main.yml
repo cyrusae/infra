@@ -54,3 +54,6 @@
 
 - name: Apply node labels from host_vars (zone, storage role)
   ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/k3s_node_labels.yml"
+
+- name: Add Longhorn disks from host_vars (storage nodes only)
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/longhorn_disks.yml"

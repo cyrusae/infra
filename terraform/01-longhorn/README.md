@@ -63,9 +63,12 @@ registers. No node gets that label on purpose:
 - **Babbage** keeps the disk it already has; the setting doesn't touch
   existing disks.
 - **Turing**'s disk lives at `/mnt/media/longhorn` on its 8 TB, not at
-  `default_data_path`. Add it explicitly after Turing joins (the patch in
-  "Moving an existing node's data" below, step 1, with that path), and give it
-  a `storageReserved` so it can't crowd out the media library.
+  `default_data_path`. Ansible adds it after Turing joins:
+  `longhorn_disks` in `host_vars/turing.yml`, applied by
+  `ansible/tasks/longhorn_disks.yml` from the k3s roles. Its `budget_gib`
+  (1 TiB) becomes the disk's `storageReserved`, worked out from the drive's
+  size, so Longhorn can't crowd out the media library. The task stops if
+  `/mnt/media` isn't mounted.
 - **Laptops** get none. They can still mount volumes whose data lives on
   Babbage or Turing.
 

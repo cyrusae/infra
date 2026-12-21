@@ -1,0 +1,116 @@
+---
+# tasks/longhorn_disks.yml
+#
+# Adds the Longhorn disks listed in a node's host_vars, e.g. Turing's:
+#
+#   longhorn_disks:
+#     - name: media                  # key under spec.disks on the Longhorn node
+#       path: /mnt/media/longhorn    # Longhorn keeps volume data here
+#       mount: /mnt/media            # must be a mounted drive, or this stops
+#       budget_gib: 1024             # how much of that drive Longhorn may use
+#
+# Included by k3s_primary, k3s_secondary and k3s_agent after the node is Ready
+# and labelled. Nodes without longhorn_disks skip it (Babbage keeps the disk it
+# already has; laptops get none).
+#
+# Why not Longhorn's own default disk: since the Dec 21, 2026 storage plan,
+# createDefaultDiskLabeledNodes is on in terraform/01-longhorn and no node gets
+# that label, so Longhorn registers every new node with no disks. The
+# label-plus-annotation route (node.longhorn.io/default-disks-config) only works
+# if the annotation is on the node before Longhorn first sees it, and Longhorn
+# registers a node as soon as k3s joins it, before Ansible could add anything.
+# Patching the Longhorn node afterwards has no race, and rerunning it is safe.
+#
+# budget_gib becomes Longhorn's storageReserved for the disk: the drive's size
+# minus the budget, worked out from the mounted drive on each run. Longhorn then
+# schedules against the budget only (times the over-provisioning percentage in
+# 01-longhorn), and the rest of the drive stays for media.
+#
+# Removing an entry from host_vars does NOT remove the disk. To take a disk out:
+# evict it, then delete its key (terraform/01-longhorn/README.md, "Moving an
+# existing node's data", steps 2 to 4).
+
+- name: Check longhorn_disks entries
+  ansible.builtin.assert:
+    that:
+      - item.name is defined and item.name is string and item.name | length > 0
+      - item.path is defined and item.path is match('^/.+')
+      - item.mount is defined and item.mount is match('^/.+')
+      - item.path.startswith(item.mount | regex_replace('/+$', '') ~ '/')
+      - item.budget_gib is defined and item.budget_gib | int > 0
+    fail_msg: >-
+      longhorn_disks entry {{ item }} on {{ inventory_hostname }} needs a name, a
+      path inside its mount, an absolute mount and a positive budget_gib.
+    quiet: true
+  loop: "{{ longhorn_disks | default([]) }}"
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+
+# The drives are mounted with nofail, so a missing drive leaves an empty folder
+# on the OS disk. Writing Longhorn data there is exactly what this guards against.
+- name: Measure each Longhorn drive (and confirm it is mounted)
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --bytes, --output, SIZE, --mountpoint, "{{ item.mount }}"]
+  register: longhorn_disks_mounts
+  changed_when: false
+  failed_when: >-
+    longhorn_disks_mounts.rc != 0 or (longhorn_disks_mounts.stdout | trim | length == 0)
+  loop: "{{ longhorn_disks | default([]) }}"
+  loop_control:
+    label: "{{ item.mount }}"
+
+- name: Create each Longhorn disk folder
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+  loop: "{{ longhorn_disks | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# The Longhorn manager pod on the new node creates this object, usually within
+# a minute of the node going Ready.
+- name: Wait for Longhorn to register this node
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, longhorn-system, get, nodes.longhorn.io, "{{ inventory_hostname }}", -o, name]
+  delegate_to: "{{ k3s_primary_host }}"
+  become: true
+  register: longhorn_disks_node
+  until: longhorn_disks_node.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+  when: longhorn_disks | default([]) | length > 0
+
+- name: Add or update each Longhorn disk
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - longhorn-system
+      - patch
+      - nodes.longhorn.io
+      - "{{ inventory_hostname }}"
+      - --type
+      - merge
+      - -p
+      - >-
+        {{ {'spec': {'disks': {item.0.name: {
+              'path': item.0.path,
+              'diskType': 'filesystem',
+              'allowScheduling': true,
+              'storageReserved': [0, (item.1.stdout | trim | int) - (item.0.budget_gib | int) * 1073741824] | max,
+              'tags': []
+           }}}} | to_json }}
+  delegate_to: "{{ k3s_primary_host }}"
+  become: true
+  register: longhorn_disks_patch
+  # kubectl prints "... patched (no change)" when nothing differs.
+  changed_when: "'(no change)' not in longhorn_disks_patch.stdout"
+  loop: "{{ (longhorn_disks | default([])) | zip(longhorn_disks_mounts.results | default([])) | list }}"
+  loop_control:
+    label: "{{ item.0.name }} at {{ item.0.path }}, {{ item.0.budget_gib }} GiB"

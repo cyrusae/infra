@@ -53,3 +53,14 @@ storage_disks:
 k3s_node_labels:
   topology.kubernetes.io/zone: "desk"
   dawnfire.casa/storage: "true"
+
+# Longhorn's disk on Turing (ansible/tasks/longhorn_disks.yml), added once
+# Turing has joined k3s and Longhorn has registered it. budget_gib is how much
+# of the 8TB Longhorn may use; the rest stays for media. 1 TiB covers a second
+# copy of everything Babbage's 1 TB disk can hold. Raise it here and rerun
+# site-k3s.yml --limit turing to give Longhorn more.
+longhorn_disks:
+  - name: media
+    path: /mnt/media/longhorn
+    mount: /mnt/media
+    budget_gib: 1024
