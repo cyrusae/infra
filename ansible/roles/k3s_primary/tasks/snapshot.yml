@@ -1,0 +1,45 @@
+---
+# roles/k3s_primary/tasks/snapshot.yml
+# Saves an etcd snapshot named k3s_primary_snapshot_name and copies it to the
+# control machine (k3s_upgrade_snapshot_dest, default ~/k3s-snapshots).
+# Stops the run if no snapshot appears, so nothing risky follows without one.
+#
+# Used by main.yml before an upgrade (name pre-<version>) and by
+# ops-reboot.yml before rebooting Babbage (name pre-reboot):
+#   - name: Snapshot etcd and copy it off the node
+#     ansible.builtin.include_role:
+#       name: k3s_primary
+#       tasks_from: snapshot
+#     vars:
+#       k3s_primary_snapshot_name: pre-reboot
+
+- name: Take an etcd snapshot ({{ k3s_primary_snapshot_name }})
+  ansible.builtin.command: >-
+    k3s etcd-snapshot save --name {{ k3s_primary_snapshot_name }}
+  become: true
+  changed_when: true
+
+- name: Find the snapshot just taken
+  ansible.builtin.find:
+    paths: /var/lib/rancher/k3s/server/db/snapshots
+    patterns: "{{ k3s_primary_snapshot_name }}*"
+  become: true
+  register: k3s_primary_snapshots
+
+- name: Stop if no snapshot was saved
+  ansible.builtin.assert:
+    that: k3s_primary_snapshots.matched | default(0) > 0
+    fail_msg: >-
+      No {{ k3s_primary_snapshot_name }} snapshot found in
+      /var/lib/rancher/k3s/server/db/snapshots. Stopping rather than going on
+      without one. Check `sudo k3s etcd-snapshot ls`.
+  when: not ansible_check_mode   # --check takes no snapshot, so there is none to find
+
+- name: Copy the snapshot off the node, to the control machine
+  ansible.builtin.fetch:
+    src: "{{ (k3s_primary_snapshots.files | sort(attribute='mtime') | last).path }}"
+    dest: "{{ k3s_upgrade_snapshot_dest | default('~/k3s-snapshots') }}/"
+    flat: true
+    validate_checksum: true
+  become: true
+  when: k3s_primary_snapshots.matched | default(0) > 0

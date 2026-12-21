@@ -1,0 +1,284 @@
+---
+# ops-etcd-drill.yml -- prove the newest etcd snapshot can actually be restored
+#
+# An untested backup is a hope. This takes Babbage's newest etcd snapshot,
+# copies it to the control machine (so there's always a fresh off-box copy),
+# then restores THAT copy -- the one you'd have if Babbage died -- into a
+# throwaway etcd on spare ports and reads it back. The live cluster is never
+# touched: k3s keeps running, and the drill etcd listens only on 127.0.0.1.
+#
+# Passes when:
+#   - the newest snapshot is younger than etcd_drill_max_age_hours
+#     (k3s saves one every 12 hours by default and keeps 5)
+#   - etcdutl says the file is intact and holds keys
+#   - it restores and a real etcd starts from it
+#   - every namespace in etcd_drill_required_namespaces is in it
+#   - the SealedSecrets sealing key is in it (without it, every SealedSecret
+#     in the repo is unreadable after a rebuild)
+# Each run adds a line to drill-log.tsv beside the snapshots on the control
+# machine, so "when did I last test this?" has an answer.
+#
+# Usage:
+#   ansible-playbook -i inventory/hosts.ini ops-etcd-drill.yml --ask-vault-pass
+#   Restore on another machine, to prove nothing depends on Babbage:
+#     ... -e etcd_drill_host=aida
+#
+# Only reads secrets' key NAMES (--keys-only); no secret value is printed.
+
+# -------------------------------------------------------
+# Play 1: pick the snapshot and copy it off Babbage
+# -------------------------------------------------------
+- name: Pick the newest snapshot and copy it off Babbage
+  hosts: babbage
+  gather_facts: false
+  vars:
+    etcd_drill_max_age_hours: 26
+
+  tasks:
+    - name: Find snapshots
+      ansible.builtin.find:
+        paths: /var/lib/rancher/k3s/server/db/snapshots
+        file_type: file
+      become: true
+      register: etcd_drill_snapshots
+
+    - name: Stop if there are none
+      ansible.builtin.assert:
+        that: etcd_drill_snapshots.matched > 0
+        fail_msg: >-
+          No snapshots in /var/lib/rancher/k3s/server/db/snapshots. k3s takes
+          one every 12 hours unless etcd-snapshot-disable-snapshots is set in
+          /etc/rancher/k3s/config.yaml. Take one now: sudo k3s etcd-snapshot save
+
+    - name: Note the newest snapshot
+      ansible.builtin.set_fact:
+        etcd_drill_snapshot: "{{ etcd_drill_snapshots.files | sort(attribute='mtime') | last }}"
+
+    - name: Note how old it is
+      ansible.builtin.set_fact:
+        etcd_drill_age_hours: >-
+          {{ ((now().timestamp() - etcd_drill_snapshot.mtime) / 3600) | round(1) }}
+
+    - name: Stop if the newest snapshot is stale
+      ansible.builtin.assert:
+        that: etcd_drill_age_hours | float < etcd_drill_max_age_hours | float
+        fail_msg: >-
+          The newest snapshot ({{ etcd_drill_snapshot.path | basename }}) is
+          {{ etcd_drill_age_hours }} hours old. Scheduled snapshots have stopped:
+          check `journalctl -u k3s | grep -i snapshot` and the cron settings in
+          /etc/rancher/k3s/config.yaml.
+        success_msg: "{{ etcd_drill_snapshot.path | basename }}, {{ etcd_drill_age_hours }} hours old"
+
+    - name: Copy it to the control machine
+      ansible.builtin.fetch:
+        src: "{{ etcd_drill_snapshot.path }}"
+        dest: "{{ k3s_upgrade_snapshot_dest }}/"
+        flat: true
+        validate_checksum: true
+      become: true
+
+    - name: Read the live cluster's namespaces, to compare against
+      ansible.builtin.command: >-
+        k3s kubectl get namespaces -o jsonpath='{.items[*].metadata.name}'
+      become: true
+      register: etcd_drill_live_namespaces
+      changed_when: false
+      check_mode: false   # read-only
+
+# -------------------------------------------------------
+# Play 2: restore the off-box copy into a throwaway etcd
+# -------------------------------------------------------
+- name: Restore the off-box copy into a throwaway etcd
+  hosts: "{{ etcd_drill_host | default('babbage') }}"
+  gather_facts: false
+  vars:
+    etcd_drill_dir: /var/tmp/etcd-drill
+    etcd_drill_bin: "/usr/local/lib/etcd-drill/{{ etcdctl_version }}"
+    etcd_drill_client: http://127.0.0.1:23790   # k3s's own etcd uses 2379/2380
+    etcd_drill_peer: http://127.0.0.1:23800
+    etcd_drill_required_namespaces:
+      - kube-system
+      - flux-system
+      - longhorn-system
+      - cert-manager
+    etcd_drill_source: "{{ hostvars['babbage'] }}"
+    etcd_drill_file: "{{ etcd_drill_source.etcd_drill_snapshot.path | basename }}"
+
+  tasks:
+    # etcd, etcdctl and etcdutl from the same release as the etcdctl that
+    # k3s_primary installs, matching the etcd bundled in k3s.
+    - name: Install the etcd release used for drills
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          curl -fsSL https://github.com/etcd-io/etcd/releases/download/{{ etcdctl_version }}/etcd-{{ etcdctl_version }}-linux-amd64.tar.gz \
+            | tar xz -C "$tmp" --strip-components=1
+          mkdir -p {{ etcd_drill_bin }}
+          install -m 0755 "$tmp/etcd" "$tmp/etcdctl" "$tmp/etcdutl" {{ etcd_drill_bin }}/
+          rm -rf "$tmp"
+        executable: /bin/bash
+        creates: "{{ etcd_drill_bin }}/etcdutl"
+      become: true
+
+    - name: Run the drill, and clean up whatever happens
+      become: true
+      block:
+        - name: Start from an empty drill directory
+          ansible.builtin.file:
+            path: "{{ etcd_drill_dir }}"
+            state: "{{ item }}"
+            mode: "0700"
+          loop: [absent, directory]
+
+        - name: Copy the off-box snapshot back in from the control machine
+          ansible.builtin.copy:
+            src: "{{ k3s_upgrade_snapshot_dest | expanduser }}/{{ etcd_drill_file }}"
+            dest: "{{ etcd_drill_dir }}/{{ etcd_drill_file }}"
+            mode: "0600"
+
+        # k3s compresses snapshots only with etcd-snapshot-compress: true.
+        - name: Unzip a compressed snapshot
+          ansible.builtin.unarchive:
+            src: "{{ etcd_drill_dir }}/{{ etcd_drill_file }}"
+            dest: "{{ etcd_drill_dir }}/unzipped"
+            remote_src: true
+          when: etcd_drill_file is search('[.]zip$')
+
+        - name: Find the snapshot file to restore
+          ansible.builtin.find:
+            paths: "{{ etcd_drill_dir }}/unzipped"
+          register: etcd_drill_unzipped
+          when: etcd_drill_file is search('[.]zip$')
+
+        - name: Note the snapshot file to restore
+          ansible.builtin.set_fact:
+            etcd_drill_db: >-
+              {{ (etcd_drill_unzipped.files | first).path
+                 if etcd_drill_file is search('[.]zip$')
+                 else etcd_drill_dir ~ '/' ~ etcd_drill_file }}
+
+        - name: Check the snapshot's integrity
+          ansible.builtin.command: "{{ etcd_drill_bin }}/etcdutl snapshot status {{ etcd_drill_db }} -w json"
+          register: etcd_drill_status
+          changed_when: false
+
+        - name: Note what's in it
+          ansible.builtin.set_fact:
+            etcd_drill_info: "{{ etcd_drill_status.stdout | from_json }}"
+
+        - name: Stop if the snapshot is empty
+          ansible.builtin.assert:
+            that: etcd_drill_info.totalKey | int > 0
+            fail_msg: "{{ etcd_drill_file }} holds no keys."
+
+        - name: Restore it into a fresh data directory
+          ansible.builtin.command: >-
+            {{ etcd_drill_bin }}/etcdutl snapshot restore {{ etcd_drill_db }}
+            --data-dir {{ etcd_drill_dir }}/data
+            --name drill
+            --initial-cluster drill={{ etcd_drill_peer }}
+            --initial-advertise-peer-urls {{ etcd_drill_peer }}
+          changed_when: true
+
+        # A transient systemd unit: no unit file left behind, and --collect
+        # removes it even if etcd exits with an error.
+        - name: Start a throwaway etcd from the restored data
+          ansible.builtin.command: >-
+            systemd-run --unit=etcd-drill --collect --
+            {{ etcd_drill_bin }}/etcd
+            --name drill
+            --data-dir {{ etcd_drill_dir }}/data
+            --listen-client-urls {{ etcd_drill_client }}
+            --advertise-client-urls {{ etcd_drill_client }}
+            --listen-peer-urls {{ etcd_drill_peer }}
+          changed_when: true
+
+        - name: Wait for it to answer
+          ansible.builtin.command: "{{ etcd_drill_bin }}/etcdctl --endpoints={{ etcd_drill_client }} endpoint health"
+          register: etcd_drill_health
+          until: etcd_drill_health.rc == 0
+          retries: 15
+          delay: 2
+          changed_when: false
+
+        - name: Read the namespaces in the restored data
+          ansible.builtin.command: >-
+            {{ etcd_drill_bin }}/etcdctl --endpoints={{ etcd_drill_client }}
+            get /registry/namespaces/ --prefix --keys-only
+          register: etcd_drill_ns_keys
+          changed_when: false
+
+        - name: Look for the SealedSecrets sealing key
+          ansible.builtin.command: >-
+            {{ etcd_drill_bin }}/etcdctl --endpoints={{ etcd_drill_client }}
+            get /registry/secrets/kube-system/sealed-secrets-key --prefix --keys-only
+          register: etcd_drill_sealing_key
+          changed_when: false
+
+        - name: Compare with the live cluster
+          ansible.builtin.set_fact:
+            etcd_drill_restored_ns: >-
+              {{ etcd_drill_ns_keys.stdout_lines | select | map('regex_replace', '^/registry/namespaces/', '') | list }}
+            etcd_drill_live_ns: "{{ etcd_drill_source.etcd_drill_live_namespaces.stdout.split() }}"
+
+        - name: Report
+          ansible.builtin.debug:
+            msg:
+              snapshot: "{{ etcd_drill_file }} ({{ etcd_drill_source.etcd_drill_age_hours }} h old)"
+              keys: "{{ etcd_drill_info.totalKey }}"
+              size_mb: "{{ (etcd_drill_info.totalSize | int / 1048576) | round(1) }}"
+              namespaces_restored: "{{ etcd_drill_restored_ns | length }}"
+              created_since_snapshot: "{{ etcd_drill_live_ns | difference(etcd_drill_restored_ns) }}"
+              deleted_since_snapshot: "{{ etcd_drill_restored_ns | difference(etcd_drill_live_ns) }}"
+              sealing_keys: "{{ etcd_drill_sealing_key.stdout_lines | select | length }}"
+
+        - name: Check the essentials came back
+          ansible.builtin.assert:
+            that:
+              - etcd_drill_required_namespaces | difference(etcd_drill_restored_ns) | length == 0
+              - etcd_drill_sealing_key.stdout_lines | select | length > 0
+            fail_msg: >-
+              Missing namespaces: {{ etcd_drill_required_namespaces | difference(etcd_drill_restored_ns) }}.
+              Sealing keys found: {{ etcd_drill_sealing_key.stdout_lines | select | length }}.
+              A restore from this snapshot would come back without them.
+            success_msg: "Restore drill passed."
+
+      rescue:
+        - name: Remember the drill failed
+          ansible.builtin.set_fact:
+            etcd_drill_failed: true
+
+        - name: Fail with the step that broke
+          ansible.builtin.fail:
+            msg: >-
+              Restore drill FAILED at "{{ ansible_failed_task.name }}":
+              {{ ansible_failed_result.msg | default(ansible_failed_result.stderr | default('')) }}
+
+      always:
+        - name: Stop the throwaway etcd
+          ansible.builtin.systemd:
+            name: etcd-drill
+            state: stopped
+          failed_when: false   # already gone if it never started
+
+        - name: Remove the drill directory
+          ansible.builtin.file:
+            path: "{{ etcd_drill_dir }}"
+            state: absent
+
+        - name: Log the result on the control machine
+          ansible.builtin.lineinfile:
+            path: "{{ k3s_upgrade_snapshot_dest | expanduser }}/drill-log.tsv"
+            create: true
+            mode: "0644"
+            line: "{{ etcd_drill_log_fields | join('\t') }}"
+          vars:
+            etcd_drill_log_fields:
+              - "{{ now().strftime('%Y-%m-%d %H:%M') }}"
+              - "{{ inventory_hostname }}"
+              - "{{ etcd_drill_file }}"
+              - "{{ 'FAIL' if etcd_drill_failed | default(false) else 'pass' }}"
+              - "{{ etcd_drill_info.totalKey | default('?') }} keys"
+          delegate_to: localhost
+          become: false

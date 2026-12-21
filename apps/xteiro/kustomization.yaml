@@ -17,6 +17,10 @@ resources:
   - ingress.yaml
   - prometheusrule.yaml
 
+# OTLP endpoint and friends, as the otel-env ConfigMap (see its README).
+components:
+  - ../../components/otel
+
 labels:
   - includeSelectors: false
     pairs:

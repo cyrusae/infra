@@ -1,0 +1,58 @@
+---
+# roles/k3s_maintenance/tasks/drain.yml
+# Cordons this host's Kubernetes node and moves its pods elsewhere.
+# Run on the host being taken down; the kubectl calls go to k3s_primary_host.
+# A host that isn't a cluster node (Kabandha before it joins) is left alone,
+# and k3s_maintenance_is_node tells uncordon.yml to skip it too.
+
+- name: Look this host up in the cluster's node list
+  ansible.builtin.command: k3s kubectl get node {{ inventory_hostname }} -o name
+  delegate_to: "{{ k3s_primary_host }}"
+  become: true
+  register: k3s_maintenance_node_lookup
+  changed_when: false
+  failed_when: false
+  check_mode: false   # read-only
+
+- name: Remember whether to drain and uncordon
+  ansible.builtin.set_fact:
+    k3s_maintenance_is_node: "{{ k3s_maintenance_node_lookup.rc == 0 }}"
+
+- name: Not a cluster node, nothing to drain
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} isn't in `kubectl get nodes`; skipping drain and uncordon."
+  when: not k3s_maintenance_is_node
+
+- name: Drain {{ inventory_hostname }}
+  when: k3s_maintenance_is_node
+  block:
+    # drain cordons first, so nothing new lands here while pods move off.
+    # DaemonSet pods (Longhorn's, kube-proxy's) can't move and are skipped;
+    # emptyDir data is scratch space by definition and goes with its pod.
+    - name: Cordon and drain
+      ansible.builtin.command: >-
+        k3s kubectl drain {{ inventory_hostname }}
+        --ignore-daemonsets
+        --delete-emptydir-data
+        --timeout={{ k3s_maintenance_drain_timeout }}
+      delegate_to: "{{ k3s_primary_host }}"
+      become: true
+      register: k3s_maintenance_drain
+      changed_when: true
+
+  rescue:
+    - name: Drain failed, so uncordon rather than leave the node unschedulable
+      ansible.builtin.command: k3s kubectl uncordon {{ inventory_hostname }}
+      delegate_to: "{{ k3s_primary_host }}"
+      become: true
+      changed_when: true
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: >-
+          Couldn't drain {{ inventory_hostname }} within {{ k3s_maintenance_drain_timeout }},
+          so it was uncordoned and not touched. kubectl said:
+          {{ k3s_maintenance_drain.stderr | default('') | trim }}
+          The usual cause is a PodDisruptionBudget, often Longhorn refusing to
+          evict the last healthy replica of a volume. Check the Longhorn UI for
+          volumes whose only replica is here, or raise -e k3s_maintenance_drain_timeout=10m.

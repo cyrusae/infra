@@ -1,0 +1,19 @@
+# ~/.config/systemd/user/infra-drift.service  (on Astraeus, the control machine)
+# Runs scripts/drift-check.py once. infra-drift.timer decides when.
+#
+# Settings live in ~/.config/infra-drift.env (not in the repo):
+#   INFRA_ANSIBLE_DIR=/home/cyrus/code/infra/ansible   # wherever your clone is
+#   ANSIBLE_VAULT_PASSWORD_FILE=/home/cyrus/.ansible_vault_pass
+#   DRIFT_DISCORD_WEBHOOK=https://discord.com/api/webhooks/...
+# chmod 600 that file: it holds the webhook URL.
+[Unit]
+Description=Ansible drift check (site.yml --check --diff)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/infra-drift.env
+ExecStart=/usr/bin/env bash -c 'cd "$INFRA_ANSIBLE_DIR" && ./scripts/drift-check.py --quiet-if-clean'
+# Exit 1 and 2 are findings, not failures of the service.
+SuccessExitStatus=1 2

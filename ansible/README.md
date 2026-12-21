@@ -23,6 +23,7 @@ After this playbook succeeds, nodes are ready for K3s bootstrap (Layer 2).
 7. k3s_secondary
 8. k3s_agent
 9. k3s_cli
+10. gitops_clone
 ```
 
 ### File tree
@@ -80,9 +81,21 @@ ansible/
     │   └── templates/
     │       └── k3s-config.yaml.j2   # server, token, node-ip, tls-san, disable traefik
     │
-    └── k3s_cli/
-        └── tasks/main.yml            # control-plane servers: pinned flux CLI (flux_version), admin kubeconfig -> ~/.kube/config for the login user
+    ├── k3s_cli/
+    │   └── tasks/main.yml            # control-plane servers: pinned flux CLI (flux_version), admin kubeconfig -> ~/.kube/config for the login user
+    │
+    └── gitops_clone/
+        ├── defaults/main.yml         # repo URLs (fetch HTTPS, push SSH), branch, ~/infra, login pull timeout
+        └── tasks/main.yml            # control-plane servers: clone this repo, fast-forward only, pull on login via ~/.zprofile
 ```
+
+### The GitOps clone on control-plane servers
+
+`gitops_clone` (Play 5 of `site-k3s.yml`, with `k3s_cli`) keeps a clone of this repo at `~/infra` on Babbage and any `[k3s_control]` host. Every SSH or mosh login fast-forwards it, with a 10-second cap so a dead network can't hang the login. If it can't fast-forward, the login prints a warning and leaves the clone alone.
+
+- **Fetch is HTTPS, push is SSH.** Pulls need no credentials. Pushes are signed by your own key through agent forwarding, so connect with `ssh -A babbage` when you mean to push. No key that can write to this repo lives on the node.
+- **Fast-forward only, never reset.** Unpushed commits or edits made on the node are never overwritten, by the login hook or by Ansible.
+- **Edit, commit, push, reconcile.** Don't `kubectl apply` from the clone; push and run `flux reconcile source git flux-system` so the remote stays the only source of truth.
 
 ## Before Running
 
@@ -118,6 +131,29 @@ ansible-playbook -i inventory/hosts.ini site.yml --check
 # Just packages (useful for adding a new tool later)
 ansible-playbook -i inventory/hosts.ini site.yml --tags packages
 ```
+
+## Procedures (`ops-*.yml`)
+
+`site.yml` and `site-k3s.yml` describe what the nodes should look like. The `ops-*.yml` playbooks are procedures: they do one operation the same way every time, so it never has to be done by hand. They sit next to `site.yml`, not in a subfolder, because Ansible only loads `group_vars/` from beside the playbook or the inventory.
+
+| Playbook | What it does | Typical run |
+| --- | --- | --- |
+| `ops-reboot.yml` | Workers one at a time: drain, reboot, wait for Ready, uncordon. Babbage last: etcd member check, snapshot copied off, confirm, reboot, check `isolcpus` and `/mnt/storage`, wait for pods and Flux | `--limit aida`, or `-e only_if_needed=true` on patch day |
+| `ops-k3s-upgrade.yml` | Refuses an unhealthy cluster, shows running vs pinned, upgrades Babbage through `k3s_primary` (all its guards), then each agent that's behind, drained one at a time; verifies versions and health | after bumping `k3s_version`; `--check` first |
+| `ops-etcd-drill.yml` | Copies the newest etcd snapshot off Babbage, restores *that copy* into a throwaway etcd on spare ports, checks the key namespaces and the SealedSecrets key came back. Logs to `~/k3s-snapshots/drill-log.tsv` | monthly; `-e etcd_drill_host=aida` to restore away from Babbage |
+
+All three take `--ask-vault-pass` like the rest. Shared steps live in `roles/k3s_maintenance` (drain, uncordon, health) and `roles/k3s_primary/tasks/{etcd_preflight,snapshot}.yml`.
+
+### Drift check
+
+`scripts/drift-check.py` runs `site.yml --check --diff` and sorts the result into drift (would change), couldn't check (failed in check mode) and unreachable. It writes a full report with diffs to `~/.local/state/infra-drift/` and posts a summary to Discord when `DRIFT_DISCORD_WEBHOOK` is set. Shell and command tasks are skipped in check mode, so they never appear.
+
+```bash
+ANSIBLE_VAULT_PASSWORD_FILE=~/.ansible_vault_pass scripts/drift-check.py
+scripts/drift-check.py site.yml site-k3s.yml --limit babbage
+```
+
+`scripts/systemd/` has a weekly user timer for Astraeus; install steps are in `infra-drift.timer`. A task that shows up as drift on every run isn't idempotent: fix the task, not the node.
 
 ## What This Installs
 

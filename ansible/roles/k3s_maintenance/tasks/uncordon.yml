@@ -1,0 +1,24 @@
+---
+# roles/k3s_maintenance/tasks/uncordon.yml
+# Waits for this host's node to report Ready, then lets pods schedule on it again.
+# Pairs with drain.yml, which sets k3s_maintenance_is_node.
+
+- name: Wait for the node to report Ready
+  ansible.builtin.command: >-
+    k3s kubectl get node {{ inventory_hostname }}
+    -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+  delegate_to: "{{ k3s_primary_host }}"
+  become: true
+  register: k3s_maintenance_ready
+  until: k3s_maintenance_ready.stdout == "True"
+  retries: 30
+  delay: 10
+  changed_when: false
+  when: k3s_maintenance_is_node | default(true)
+
+- name: Uncordon {{ inventory_hostname }}
+  ansible.builtin.command: k3s kubectl uncordon {{ inventory_hostname }}
+  delegate_to: "{{ k3s_primary_host }}"
+  become: true
+  changed_when: true
+  when: k3s_maintenance_is_node | default(true)

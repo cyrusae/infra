@@ -37,59 +37,10 @@
     msg: "Installed: {{ k3s_primary_installed.stdout_lines | first | default('none') }} / pinned: {{ k3s_version }}"
 
 # --- etcd membership pre-flight (every run on an existing install) -----------
-# etcd needs a majority of its members to start. A member left behind by a node
-# that was removed or moved to [k3s_agents] (Kabandha, Dec 2026) means Babbage
-# alone is not a majority, and k3s hangs in "activating" on its next restart.
-# The local, serializable member list answers even without a majority.
-- name: Check etcdctl is present
-  ansible.builtin.stat:
-    path: /usr/local/bin/etcdctl
-  register: k3s_primary_etcdctl
-  when: k3s_primary_installed.rc == 0
-
-- name: Read etcd members (local view, works without quorum)
-  ansible.builtin.command: >-
-    /usr/local/bin/etcdctl
-    --endpoints=https://127.0.0.1:2379
-    --cacert=/var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
-    --cert=/var/lib/rancher/k3s/server/tls/etcd/server-client.crt
-    --key=/var/lib/rancher/k3s/server/tls/etcd/server-client.key
-    --command-timeout=10s
-    member list --consistency=s -w json
-  become: true
-  register: k3s_primary_etcd_members
-  changed_when: false
-  failed_when: false
-  check_mode: false   # read-only
-  when:
-    - k3s_primary_installed.rc == 0
-    - k3s_primary_etcdctl.stat.exists | default(false)
-
-- name: Stop if etcd lists a member that isn't Babbage or in [k3s_control]
-  ansible.builtin.assert:
-    that: k3s_primary_unexpected_members | length == 0
-    fail_msg: >-
-      etcd on {{ inventory_hostname }} lists members at {{ k3s_primary_member_ips | join(', ') }},
-      but the inventory only expects {{ k3s_primary_expected_ips | join(', ') }}
-      ({{ inventory_hostname }} plus [k3s_control]). Unexpected: {{ k3s_primary_unexpected_members | join(', ') }}.
-      With a stale member, etcd may not reach a majority and k3s can hang on restart.
-      If k3s is running: etcdctl member remove <id> for each stale member.
-      If k3s is stuck in "activating" on a single-server cluster: sudo systemctl stop k3s,
-      then sudo k3s server --cluster-reset, then sudo systemctl start k3s.
-      Runbook: Notion, Homelab > "k3s upgrade: 1.35 to 1.37" > Pre-flight.
-    success_msg: "etcd members match the inventory: {{ k3s_primary_member_ips | join(', ') }}"
-  vars:
-    k3s_primary_expected_ips: >-
-      {{ ([inventory_hostname] + (groups['k3s_control'] | default([])))
-         | map('extract', hostvars, 'ansible_host') | list }}
-    k3s_primary_member_ips: >-
-      {{ (k3s_primary_etcd_members.stdout | from_json).members | default([])
-         | map(attribute='peerURLs') | flatten
-         | map('urlsplit', 'hostname') | unique | list }}
-    k3s_primary_unexpected_members: "{{ k3s_primary_member_ips | difference(k3s_primary_expected_ips) }}"
-  when:
-    - k3s_primary_installed.rc == 0
-    - k3s_primary_etcd_members.rc | default(1) == 0
+# Lives in etcd_preflight.yml so ops-reboot.yml and ops-k3s-upgrade.yml can run
+# the same check before they restart k3s.
+- name: Run the etcd membership pre-flight
+  ansible.builtin.include_tasks: etcd_preflight.yml
 
 - name: Stop the upgrade if etcd membership couldn't be read
   ansible.builtin.fail:
@@ -154,51 +105,17 @@
          else 'No deprecated API requests recorded since the API server last started.' }}
   when: k3s_primary_upgrading | bool
 
-- name: Take an etcd snapshot before the upgrade
-  ansible.builtin.command: >-
-    k3s etcd-snapshot save --name pre-{{ k3s_version | replace('+', '-') }}
-  become: true
-  changed_when: true
+- name: Snapshot etcd and copy it off Babbage (snapshot.yml)
+  ansible.builtin.include_tasks: snapshot.yml
+  vars:
+    k3s_primary_snapshot_name: "pre-{{ k3s_version | replace('+', '-') }}"
   when:
     - k3s_primary_upgrading | bool
     - k3s_upgrade_snapshot | default(true) | bool
-
-- name: Find the snapshot just taken
-  ansible.builtin.find:
-    paths: /var/lib/rancher/k3s/server/db/snapshots
-    patterns: "pre-{{ k3s_version | replace('+', '-') }}*"
-  become: true
-  register: k3s_primary_snapshots
-  when:
-    - k3s_primary_upgrading | bool
-    - k3s_upgrade_snapshot | default(true) | bool
-
-- name: Stop if no snapshot was saved
-  ansible.builtin.assert:
-    that: k3s_primary_snapshots.matched | default(0) > 0
-    fail_msg: >-
-      No pre-upgrade snapshot found in /var/lib/rancher/k3s/server/db/snapshots.
-      Not upgrading without one. Check `sudo k3s etcd-snapshot ls`.
-  when:
-    - k3s_primary_upgrading | bool
-    - k3s_upgrade_snapshot | default(true) | bool
-    - not ansible_check_mode   # --check takes no snapshot, so there is none to find
 
 # Fresh installs always use the pinned version. An existing install is only
 # upgraded when k3s_allow_upgrade=true (pass -e k3s_allow_upgrade=true), and
 # only after `sudo k3s etcd-snapshot save`. Step one minor at a time.
-
-- name: Copy the snapshot off Babbage, to the control machine
-  ansible.builtin.fetch:
-    src: "{{ (k3s_primary_snapshots.files | sort(attribute='mtime') | last).path }}"
-    dest: "{{ k3s_upgrade_snapshot_dest | default('~/k3s-snapshots') }}/"
-    flat: true
-    validate_checksum: true
-  become: true
-  when:
-    - k3s_primary_upgrading | bool
-    - k3s_upgrade_snapshot | default(true) | bool
-    - k3s_primary_snapshots.matched | default(0) > 0
 
 - name: Install or upgrade K3s (primary control plane, pinned version)
   ansible.builtin.shell:

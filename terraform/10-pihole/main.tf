@@ -292,6 +292,12 @@ resource "kubernetes_service_v1" "pihole_dns" {
       protocol    = "UDP"
     }
   }
+  # MetalLB's controller writes this annotation itself to record which pool
+  # the address came from. Without this, every plan tries to remove it and
+  # MetalLB adds it straight back.
+  lifecycle {
+    ignore_changes = [metadata[0].annotations["metallb.io/ip-allocated-from-pool"]]
+  }
 }
 
 # Web UI service — ClusterIP only, accessed through Traefik Ingress.

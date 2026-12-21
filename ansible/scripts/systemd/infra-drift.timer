@@ -1,0 +1,21 @@
+# ~/.config/systemd/user/infra-drift.timer
+# Weekly drift check. Persistent=true: if Astraeus was asleep or off at the
+# scheduled time, it runs at the next boot or wake instead of skipping a week.
+#
+# Install:
+#   cp scripts/systemd/infra-drift.{service,timer} ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now infra-drift.timer
+#   systemctl --user list-timers infra-drift.timer     # next run
+#   systemctl --user start infra-drift.service         # run one now
+#   journalctl --user -u infra-drift.service           # what it said
+[Unit]
+Description=Weekly Ansible drift check
+
+[Timer]
+OnCalendar=Sun *-*-* 11:17
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

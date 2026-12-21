@@ -1,0 +1,185 @@
+---
+# ops-k3s-upgrade.yml -- move the whole cluster to the pinned k3s_version
+#
+# site-k3s.yml -e k3s_allow_upgrade=true can already upgrade, and k3s_primary
+# guards the primary (one minor at a time, etcd member check, snapshot copied
+# to the control machine). This playbook wraps that in the rest of the
+# procedure from the Notion runbook (Homelab > "k3s upgrade: 1.35 to 1.37"):
+#
+#   1. Refuse to start on an unhealthy cluster (pods, Flux).
+#   2. Show running vs pinned versions and ask before touching anything.
+#   3. Upgrade Babbage through k3s_primary (all its guards apply).
+#   4. Upgrade each agent that is behind, one at a time:
+#      drain -> install -> wait for Ready -> uncordon.
+#   5. Check every node reports the pinned version, then wait for pods and
+#      Flux to settle and report.
+#
+# Usage, after bumping k3s_version (and etcdctl_version if the etcd minor
+# changes) in group_vars/all/main.yml:
+#   ansible-playbook -i inventory/hosts.ini ops-k3s-upgrade.yml --ask-vault-pass --check   # dry run
+#   ansible-playbook -i inventory/hosts.ini ops-k3s-upgrade.yml --ask-vault-pass
+# Options: -e confirm=yes (no prompt), -e force=true (start despite an
+# unhealthy cluster), --limit babbage (primary only, agents later).
+#
+# Not handled: extra servers in [k3s_control]. The play below stops if that
+# group has anyone in it, rather than upgrade etcd members without a plan.
+
+# -------------------------------------------------------
+# Play 1: pre-flight on the primary
+# -------------------------------------------------------
+- name: Pre-flight -- versions and cluster health
+  hosts: babbage
+  gather_facts: false
+
+  tasks:
+    - name: No upgrade path for extra control-plane servers yet
+      ansible.builtin.assert:
+        that: groups['k3s_control'] | default([]) | length == 0
+        fail_msg: >-
+          [k3s_control] has hosts. This playbook only knows how to upgrade a
+          single server plus agents; extra etcd members need their own step
+          (one at a time, member list checked between). Add that before using it.
+
+    - name: Read node versions
+      ansible.builtin.command: >-
+        k3s kubectl get nodes --no-headers
+        -o custom-columns=NAME:.metadata.name,VERSION:.status.nodeInfo.kubeletVersion
+      become: true
+      register: ops_upgrade_versions_before
+      changed_when: false
+      check_mode: false   # read-only
+
+    - name: Check the cluster is healthy before starting
+      ansible.builtin.include_role:
+        name: k3s_maintenance
+        tasks_from: health
+      vars:
+        k3s_maintenance_settle_retries: 3   # 30 seconds: this is a look, not a wait
+        k3s_maintenance_strict: "{{ not (force | default(false) | bool) }}"
+
+    - name: Show the plan
+      ansible.builtin.debug:
+        msg:
+          pinned: "{{ k3s_version }}"
+          running: "{{ ops_upgrade_versions_before.stdout_lines }}"
+          order: "Babbage first, then each agent that is behind, drained one at a time."
+
+    - name: Confirm
+      ansible.builtin.pause:
+        prompt: >-
+          Upgrade to {{ k3s_version }}? k3s can't be downgraded in place; going
+          back means restoring the pre-upgrade snapshot (runbook > Rollback).
+          Enter to go on, Ctrl-C then A to abort
+      when:
+        - confirm | default('no') != 'yes'
+        - not ansible_check_mode
+
+# -------------------------------------------------------
+# Play 2: the primary, through k3s_primary and its guards
+# Also sets the join token fact that k3s_agent reads in Play 3.
+# -------------------------------------------------------
+- name: Upgrade the primary (Babbage)
+  hosts: babbage
+  gather_facts: true
+  vars:
+    k3s_allow_upgrade: true
+
+  roles:
+    - k3s_primary
+
+# -------------------------------------------------------
+# Play 3: agents, one at a time
+# -------------------------------------------------------
+- name: Upgrade agents one at a time
+  hosts: k3s_agents
+  gather_facts: false
+  serial: 1
+  vars:
+    k3s_allow_upgrade: true
+
+  pre_tasks:
+    # A laptop that's off shouldn't stop the rest; it catches up next run.
+    - name: Check the agent is reachable
+      ansible.builtin.ping:
+      ignore_unreachable: true
+      register: ops_upgrade_ping
+
+    - name: Skip an unreachable agent
+      ansible.builtin.meta: end_host
+      when: ops_upgrade_ping.unreachable | default(false)
+
+    - name: Read the agent's k3s version
+      ansible.builtin.command: /usr/local/bin/k3s --version
+      register: ops_upgrade_agent_version
+      changed_when: false
+      failed_when: false
+      check_mode: false   # read-only
+
+    - name: Is it a cluster node?
+      ansible.builtin.command: k3s kubectl get node {{ inventory_hostname }} -o name
+      delegate_to: "{{ k3s_primary_host }}"
+      become: true
+      register: ops_upgrade_agent_node
+      changed_when: false
+      failed_when: false
+      check_mode: false   # read-only
+
+    # Joining new agents is site-k3s.yml's job. Kabandha still has an old
+    # server install, which the agent installer must not run over.
+    - name: Skip agents that aren't joined, or are already on the pin
+      ansible.builtin.meta: end_host
+      when: >-
+        ops_upgrade_agent_node.rc != 0
+        or ops_upgrade_agent_version.rc != 0
+        or k3s_version in ops_upgrade_agent_version.stdout
+
+    - name: Drain the agent
+      ansible.builtin.include_role:
+        name: k3s_maintenance
+        tasks_from: drain
+
+  roles:
+    - k3s_agent
+
+  post_tasks:
+    - name: Wait for Ready and uncordon
+      ansible.builtin.include_role:
+        name: k3s_maintenance
+        tasks_from: uncordon
+
+# -------------------------------------------------------
+# Play 4: verify
+# -------------------------------------------------------
+- name: Verify the upgrade
+  hosts: babbage
+  gather_facts: false
+
+  tasks:
+    - name: Read node versions
+      ansible.builtin.command: >-
+        k3s kubectl get nodes --no-headers
+        -o custom-columns=NAME:.metadata.name,VERSION:.status.nodeInfo.kubeletVersion
+      become: true
+      register: ops_upgrade_versions_after
+      changed_when: false
+      check_mode: false   # read-only
+
+    # kubeletVersion reads v1.36.7+k3s1, the same string as the pin.
+    - name: List nodes not on the pinned version
+      ansible.builtin.debug:
+        msg: >-
+          {{ ops_upgrade_versions_after.stdout_lines | reject('search', k3s_version | regex_escape) | list
+             or 'Every node runs ' ~ k3s_version }}
+
+    - name: Wait for pods and Flux to settle
+      ansible.builtin.include_role:
+        name: k3s_maintenance
+        tasks_from: health
+
+    - name: Next steps
+      ansible.builtin.debug:
+        msg: >-
+          Open Grafana and skim for panels that went to "No data" (renamed
+          metrics), check Longhorn volumes are healthy, and give it a day of
+          normal use before the next minor. The pre-upgrade snapshot is in
+          {{ k3s_upgrade_snapshot_dest }} on this machine.

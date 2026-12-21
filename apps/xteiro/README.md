@@ -10,7 +10,8 @@ what the settings mean.
 |---|---|
 | Deployment, 1 replica, `Recreate` | owns a SQLite sync database and writes to Zotero; two copies would double-write |
 | `xteiro-data` PVC (`longhorn-bulk`, 5Gi) at `/data` | EPUB library, downloaded PDFs, sync database, **every build's provenance** |
-| `xteiro-config` ConfigMap | non-secret settings (tag, finish behaviour, highlight colour, public URL) and the OTLP endpoint |
+| `xteiro-config` ConfigMap | non-secret settings (tag, finish behaviour, highlight colour, public URL) |
+| `otel-env` ConfigMap, from `components/otel` | the OTLP endpoint and the other shared telemetry settings |
 | `xteiro-zotero` SealedSecret | `ZOTERO_API_KEY`, `ZOTERO_USER_ID` |
 | `xteiro-device-login` SealedSecret | `XTEIRO_SYNC_USER`, `XTEIRO_SYNC_PASSWORD` (what you type on the X4 for OPDS, CrossPoint Sync and BookOrbit) |
 | `xteiro-mistral` SealedSecret, optional | `MISTRAL_KEY` (OCR; the server starts without it) |

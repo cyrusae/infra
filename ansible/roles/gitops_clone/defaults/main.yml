@@ -1,0 +1,16 @@
+---
+# roles/gitops_clone/defaults/main.yml
+
+# Fetch over HTTPS: the repo is public, so pulls need no key on the node.
+# Push over SSH, signed by your own key through agent forwarding
+# (ansible.cfg and `ssh -A`). No key that can write to the repo Flux
+# trusts ever lives on the node.
+gitops_clone_repo: https://github.com/cyrusae/infra.git
+gitops_clone_push_url: git@github.com:cyrusae/infra.git
+gitops_clone_branch: main
+gitops_clone_dest: "{{ ansible_facts['env']['HOME'] }}/infra"
+
+# Seconds the login hook waits for `git pull` before giving up, so a dead
+# network can't hang an SSH login. When the network is the emergency, this is
+# the part that matters.
+gitops_clone_login_timeout: 10

@@ -1,0 +1,41 @@
+---
+# Copy to apps/<app>/prometheusrule.yaml and list it under resources.
+# Not part of the component: every app's "is it alive" is different.
+#
+# The release label is what kube-prometheus-stack's ruleSelector matches;
+# without it the rule is silently ignored. job is the app's OTEL_SERVICE_NAME.
+# Metric names are the OTLP names with dots as underscores, plus a unit suffix
+# (_seconds, _total) that Prometheus adds.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: APP
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.APP
+      rules:
+        # The thing the app exists to do has stopped. A gauge holding the Unix
+        # time of the last success works for anything periodic.
+        - alert: AppWorkStopped
+          expr: time() - max(APP_last_success_seconds{job="APP",deployment_environment_name="prod"}) > 3600
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: APP hasn't done its work for over an hour
+            description: >-
+              Last success {{ $value | humanizeDuration }} ago. Say what stops
+              working for the person reading this, and where to look first.
+        # Covers "not running" and "telemetry isn't reaching Prometheus",
+        # which the rule above can't see: no series, no alert.
+        - alert: AppNotReporting
+          expr: absent(APP_last_success_seconds{job="APP",deployment_environment_name="prod"})
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: APP has reported nothing for an hour
+            description: >-
+              Either it is down or its metrics aren't reaching Prometheus.
