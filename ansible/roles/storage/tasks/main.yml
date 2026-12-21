@@ -26,7 +26,10 @@
 
 # -------------------------------------------------------
 # Always safe: /mnt/storage exists on every node, with or without a drive of
-# its own, because Longhorn's default disk lives at /mnt/storage/longhorn.
+# its own. Longhorn's default data path is /mnt/storage/longhorn, but since the
+# Dec 21, 2026 storage plan Longhorn's disk is opt-in: only storage nodes get
+# one (Babbage here; Turing's lives at /mnt/media/longhorn instead). On laptops
+# the folder is harmless and stays empty. See Notion: Homelab > Storage.
 # -------------------------------------------------------
 - name: Ensure /mnt/storage mount point exists
   ansible.builtin.file:

@@ -55,7 +55,9 @@ variable "collect_node_logs" {
 }
 
 variable "delete_request_store" {
-  description = "Filesystem or S3-compatible for the storage compaction. Change this when migrating to Garage."
+  # Dec 21, 2026: Loki stays on Longhorn (filesystem), with no Garage bucket, so
+  # logs keep working when Turing (Garage's host) is down. See Notion: Homelab > Storage.
+  description = "Filesystem or S3-compatible for the storage compaction."
   type        = string
   default     = "filesystem"
 }
