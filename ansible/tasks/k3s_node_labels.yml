@@ -1,0 +1,53 @@
+---
+# tasks/k3s_node_labels.yml
+#
+# Applies k3s_node_labels from the node's host_vars, e.g.
+#
+#   k3s_node_labels:
+#     topology.kubernetes.io/zone: desk      # desk or bedroom: which circuit
+#     dawnfire.casa/storage: "true"          # wired, always-on, holds Longhorn data
+#
+# Included by k3s_primary, k3s_secondary and k3s_agent after the node is Ready.
+# Runs kubectl on the primary, because only control-plane nodes have a kubeconfig.
+#
+# Why kubectl and not k3s's node-label setting in config.yaml: k3s applies
+# node-label only when a node first registers, so Babbage (registered long ago)
+# would never get them, and changing a value later would do nothing. This runs on
+# every pass, so a changed value in host_vars takes effect on the next run.
+#
+# Removing a key from host_vars does NOT remove the label. Do that once by hand:
+#   kubectl label node <node> <key>-
+#
+# What reads these labels (Storage page in Notion):
+#   - topology.kubernetes.io/zone: Longhorn's zone anti-affinity spreads a
+#     volume's copies across circuits once both zones have a storage node.
+#   - dawnfire.casa/storage: the CNPG Clusters' nodeSelector, so Postgres never
+#     lands on a Wi-Fi laptop. Not Longhorn's create-default-disk label, which only
+#     matters at registration.
+
+# YAML reads an unquoted true as a boolean, which would become the label value
+# "True", and Kubernetes compares label values exactly, so a nodeSelector on
+# "true" would never match. Refuse anything that isn't a quoted string.
+- name: Check node label values are strings
+  ansible.builtin.assert:
+    that:
+      - k3s_node_labels.values() | reject('string') | list | length == 0
+    fail_msg: >-
+      k3s_node_labels on {{ inventory_hostname }} has a value that isn't a string.
+      Quote every value in host_vars, e.g. dawnfire.casa/storage: "true".
+    quiet: true
+  when: k3s_node_labels | default({}) | length > 0
+
+- name: Apply node labels from host_vars
+  ansible.builtin.command:
+    argv: >-
+      {{ ['k3s', 'kubectl', 'label', 'node', inventory_hostname, '--overwrite']
+         + (k3s_node_labels | dict2items | map(attribute='key')
+            | zip(k3s_node_labels | dict2items | map(attribute='value') | map('string'))
+            | map('join', '=') | list) }}
+  delegate_to: "{{ k3s_primary_host }}"
+  become: true
+  register: k3s_node_labels_result
+  # kubectl prints "node/<name> labeled" on a change and "node/<name> not labeled" otherwise.
+  changed_when: "'not labeled' not in k3s_node_labels_result.stdout"
+  when: k3s_node_labels | default({}) | length > 0

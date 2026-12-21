@@ -165,6 +165,9 @@
   delay: 10
   changed_when: false
 
+- name: Apply node labels from host_vars (zone, storage role)
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/k3s_node_labels.yml"
+
 - name: Fetch K3s join token
   ansible.builtin.slurp:
     src: /var/lib/rancher/k3s/server/node-token

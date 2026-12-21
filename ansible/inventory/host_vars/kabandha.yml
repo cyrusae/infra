@@ -6,3 +6,8 @@ tailscale_hostname: kabandha.neon-cosmological.ts.net
 # MAC so the Eero reservation survives an adapter swap. Move the reservation to
 # this MAC in the Eero app BEFORE the change takes effect (next reconnect).
 # network_ethernet_mac: "02:00:c0:a8:04:1c"   # .28
+
+# Node labels (ansible/tasks/k3s_node_labels.yml). Quote every value.
+# Bedroom circuit. Not a storage node: laptops hold no Longhorn disk.
+k3s_node_labels:
+  topology.kubernetes.io/zone: "bedroom"

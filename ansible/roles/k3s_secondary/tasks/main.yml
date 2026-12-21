@@ -70,6 +70,9 @@
   delay: 10
   changed_when: false
 
+- name: Apply node labels from host_vars (zone, storage role)
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/k3s_node_labels.yml"
+
 - name: Verify K3s config was applied (check for kebab-case warnings)
   ansible.builtin.command: journalctl -u k3s --no-pager -n 50
   become: true
