@@ -48,6 +48,43 @@ A node that rejoins the cluster may still have an old Longhorn node object.
 Check with `kubectl -n longhorn-system get nodes.longhorn.io`; a stale entry
 keeps its old disks instead of getting a new default disk.
 
+### Which nodes hold Longhorn data
+
+Since the Dec 21, 2026 storage plan (Notion: Homelab > Storage), only Babbage
+and Turing hold Longhorn data. The laptops have 256 to 512 GB OS SSDs and sit
+on Wi-Fi; with 200% over-provisioning and 10% minimum free space, a default
+disk on one of them could fill the disk k3s runs from, and every write to a
+copy there would cross Wi-Fi.
+
+So `create_default_disk_labeled_nodes` is `true`: a node gets a default disk
+only if it carries `node.longhorn.io/create-default-disk=true` when it first
+registers. No node gets that label on purpose:
+
+- **Babbage** keeps the disk it already has; the setting doesn't touch
+  existing disks.
+- **Turing**'s disk lives at `/mnt/media/longhorn` on its 8 TB, not at
+  `default_data_path`. Add it explicitly after Turing joins (the patch in
+  "Moving an existing node's data" below, step 1, with that path), and give it
+  a `storageReserved` so it can't crowd out the media library.
+- **Laptops** get none. They can still mount volumes whose data lives on
+  Babbage or Turing.
+
+**Apply this before any laptop joins k3s.** A laptop that registers while the
+setting is off gets a default disk at `/mnt/storage/longhorn` on its OS SSD.
+If that happens, remove it with the steps below (evict, then delete the disk).
+
+Longhorn applies a changed `defaultSettings` value on `helm upgrade` (since
+v1.3.0), so a normal plan and apply updates the existing cluster. Check after:
+
+```bash
+kubectl -n longhorn-system get settings.longhorn.io create-default-disk-labeled-nodes
+```
+
+The CNPG databases are pinned to Babbage and Turing separately, by the
+`dawnfire.casa/storage=true` node label from Ansible host_vars
+(`ansible/tasks/k3s_node_labels.yml`). Longhorn's label above only matters at
+registration, so it can't do that job.
+
 ### Moving an existing node's data (e.g. Babbage)
 
 Add a disk at the new path, then evict the old one. Longhorn copies replicas

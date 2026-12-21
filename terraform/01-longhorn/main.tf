@@ -32,6 +32,17 @@ resource "helm_release" "longhorn" {
     value = var.default_data_path
   },
 
+  # Longhorn's disk is opt-in (Dec 21, 2026 storage plan): a newly registered
+  # node gets a default disk only if it carries the label
+  # node.longhorn.io/create-default-disk=true. No node does on purpose:
+  # Babbage already has its disk, Turing's (/mnt/media/longhorn) is added
+  # explicitly after it joins, and laptops get none. Apply this before any
+  # laptop joins k3s (see README, "Which nodes hold Longhorn data").
+  {
+    name  = "defaultSettings.createDefaultDiskLabeledNodes"
+    value = tostring(var.create_default_disk_labeled_nodes)
+  },
+
   # The chart's own Ingress stays off. The UI's Ingress, its basic-auth
   # Middleware and the sealed password live together in Flux, in
   # infrastructure/longhorn-ui/. This only turns off the chart's Ingress;
