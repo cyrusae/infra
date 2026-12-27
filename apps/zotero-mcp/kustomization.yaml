@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: zotero-mcp
+
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - ingress.yaml
+  - zotero-mcp.sealed.yaml
+
+# A changed serve.py gets a new ConfigMap name, which restarts the pod.
+configMapGenerator:
+  - name: zotero-mcp-serve
+    files:
+      - serve.py
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/managed-by: flux

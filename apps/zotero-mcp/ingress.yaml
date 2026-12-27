@@ -1,0 +1,27 @@
+---
+# Same shape as mcp-grafana in apps/claude-mcp: Cloudflare Access on the tunnel in
+# front, and the server's own bearer token here as well, because the hostname also
+# resolves on the home network through Pi-hole.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: zotero-mcp
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+    - hosts:
+        - mcp-zotero.dawnfire.casa
+      secretName: mcp-zotero-tls
+  rules:
+    - host: mcp-zotero.dawnfire.casa
+      http:
+        paths:
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: zotero-mcp
+                port:
+                  name: http

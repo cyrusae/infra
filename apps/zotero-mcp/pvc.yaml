@@ -1,0 +1,14 @@
+---
+# The search index and the small model that builds it. Both can be rebuilt from
+# Zotero, so this needs no backup. Your library itself is never stored here.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: zotero-mcp-index
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 3Gi
