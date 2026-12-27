@@ -4,11 +4,11 @@ kind: Deployment
 metadata:
   name: calibre-web
 spec:
-  # OFF. Set to 1 to turn it on, then do README "Turning it on" straight away:
-  # it starts with a published default password.
   # Never more than 1: Calibre's library is a SQLite database. Recreate, not
   # RollingUpdate, because only one pod can hold the volume (see grobid).
-  replicas: 0
+  # A fresh volume starts with a published default password: see README
+  # "First start".
+  replicas: 1
   strategy:
     type: Recreate
   # The first pull is about 600 MB.

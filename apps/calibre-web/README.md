@@ -1,8 +1,7 @@
 # Calibre-Web Automated
 
 A catalog of your regular ebooks for the X4 to download from, at
-`books.dawnfire.casa`. **It's switched off** (`replicas: 0`) until you have
-enough ebooks to want it. It's someone else's software:
+`books.dawnfire.casa`. It's someone else's software:
 [crocodilestick/Calibre-Web-Automated](https://github.com/crocodilestick/Calibre-Web-Automated)
 (CWA), GPL-3.0.
 
@@ -31,16 +30,15 @@ makes its own library.
 
 | Piece | Why |
 |---|---|
-| Deployment, `Recreate`, 0 replicas for now | Calibre's library is a SQLite database, so there can never be two copies |
+| Deployment, 1 replica, `Recreate` | Calibre's library is a SQLite database, so there can never be two copies |
 | `calibre-web-data` PVC (`longhorn-bulk`, 10Gi) | three folders on one volume: settings, the library, and the drop box for new books |
 | Service and Ingress (Traefik, Let's Encrypt) | HTTPS address for you and the X4 |
 | No Secret | logins are set in the browser and stored, hashed, on the volume |
 
-## Turning it on
+## First start
 
-1. In `deployment.yaml`, change `replicas: 0` to `1` and merge. The first image
-   download is about 600 MB. `kubectl -n calibre-web get pods -w` should end in
-   `1/1 Running`.
+1. The first image download is about 600 MB. `kubectl -n calibre-web get pods -w`
+   should end in `1/1 Running`.
 2. **Straight away**, open https://books.dawnfire.casa and log in as `admin`.
    The starting password is the default printed in CWA's README, so anyone on
    your network could use it. Click your username and set a new one.
@@ -79,7 +77,7 @@ every pod's, and the default alerts tell Discord if it crash-loops.
 
 ## Updating
 
-Renovate proposes new versions, also while this is switched off.
+Renovate proposes new versions.
 
 ## Backups (to do)
 
