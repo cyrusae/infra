@@ -1,0 +1,3 @@
+# Tesserae's MCP bridge, and the SDK it runs on. Lock with the command in README.md.
+tesserae-mcp==0.25.0
+mcp>=1.30,<2
