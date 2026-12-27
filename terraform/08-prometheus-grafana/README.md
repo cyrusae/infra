@@ -57,6 +57,8 @@ Or set `cert_issuer = "letsencrypt-prod"` in a `terraform.tfvars` file (gitignor
 
 A Thanos sidecar runs alongside Prometheus from day one. With no object store configured it operates in **no-op mode** — the StoreAPI is available but no blocks are uploaded anywhere. This costs almost nothing (one extra container) and means zero reinstall work when Garage is ready.
 
+> **Dec 21, 2026: not planned for now.** Garage is coming, on Turing's host, but the storage plan gives it no `thanos` bucket: Thanos stays off, and the sidecar stays in no-op mode. The steps below still work if that changes. See Notion: Homelab > Storage.
+
 **When Garage is ready**, activate block uploads:
 
 ```bash

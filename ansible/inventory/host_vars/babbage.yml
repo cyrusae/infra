@@ -10,3 +10,10 @@ tailscale_exit_node: true           # Babbage is the exit node; others are false
 # reservation is against the hardware MAC.
 network_backend: networkd
 network_wired_interface: enp3s0
+
+# Node labels (ansible/tasks/k3s_node_labels.yml). Quote every value.
+# Babbage's 1 TB data disk at /mnt/storage holds Longhorn's data; with Turing,
+# it's one of the two storage nodes (Notion: Homelab > Storage).
+k3s_node_labels:
+  topology.kubernetes.io/zone: "desk"
+  dawnfire.casa/storage: "true"

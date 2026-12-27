@@ -1,0 +1,8 @@
+---
+# Gaius-specific vars
+
+# Node labels (ansible/tasks/k3s_node_labels.yml), applied once Gaius joins
+# k3s. Quote every value. Bedroom circuit. Not a storage node: laptops hold no
+# Longhorn disk (Notion: Homelab > Storage).
+k3s_node_labels:
+  topology.kubernetes.io/zone: "bedroom"

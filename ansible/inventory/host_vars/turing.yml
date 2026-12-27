@@ -1,0 +1,74 @@
+---
+# Turing-specific vars
+#
+# Turing isn't in inventory/hosts.ini yet (commented out until it's
+# reinstalled), so nothing in this file runs until it is.
+
+# Storage (roles/storage). Two drives, two mounts, no pooling. Plan agreed
+# Dec 21, 2026 (Notion: Homelab > Storage, "Plan (Dec 21): who holds storage"):
+#   8TB IronWolf -> /mnt/media   media library (mostly not backed up; musicals
+#                                and music are the exceptions), plus Longhorn's
+#                                disk as a folder, /mnt/media/longhorn, with
+#                                space held back so it can't crowd out media
+#   4TB IronWolf -> /mnt/backup  Garage's data (/mnt/backup/garage): the S3
+#                                store for CNPG (Barman), Longhorn backups,
+#                                etcd snapshots and terraform_state dumps
+#   SSD (OS)                     Garage's metadata
+# Longhorn's data and the backups of it sit on different drives, so one dead
+# drive can't take out a volume and its backup together.
+#
+# /mnt/storage still exists as a plain folder on the OS disk, like on every
+# node, but Longhorn doesn't use it here: Longhorn's default disk is opt-in
+# (Create Default Disk on Labeled Nodes), and Turing's disk at
+# /mnt/media/longhorn is added explicitly after Turing joins k3s.
+#
+# Garage runs on this host as an Ansible-managed systemd service, not in the
+# cluster (Notion: Homelab > "Postgres on k3s: plan"). Because of nofail below,
+# its unit should carry RequiresMountsFor=/mnt/backup, so it won't start and
+# write to the SSD when the 4TB is missing.
+#
+# The drives are found by model and size, not by ID (roles/storage, match:).
+# IronWolf model numbers start ST8000VN / ST4000VN; the sizes rule out
+# anything smaller that happens to share a prefix. Exactly one disk must fit
+# each entry, or the run stops without touching anything. Check what it picks
+# before the real run:
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags storage --limit turing --check --diff
+# and compare with `lsblk -o NAME,MODEL,SIZE,SERIAL` on Turing. Blank drives
+# get formatted ext4 with the label below; anything already on them stops
+# the run instead.
+#
+# nofail: Turing still boots if one of these drives dies or is unplugged.
+# Anything that writes to /mnt/media or /mnt/backup while the drive is
+# missing writes to the OS disk instead; the role refuses to mount over a
+# non-empty folder on its next run, which is how you'd find out.
+storage_disks:
+  - match:
+      model: "ST8000VN*"
+      min_size_gib: 7000     # an 8TB drive is about 7450 GiB
+    path: /mnt/media
+    label: media
+    opts: defaults,nofail
+  - match:
+      model: "ST4000VN*"
+      min_size_gib: 3500     # a 4TB drive is about 3725 GiB
+    path: /mnt/backup
+    label: backup
+    opts: defaults,nofail
+
+# Node labels (ansible/tasks/k3s_node_labels.yml), applied once Turing has
+# joined. Quote every value. Turing sits at the desk with Babbage, on the same
+# circuit and UPS, and is the second storage node.
+k3s_node_labels:
+  topology.kubernetes.io/zone: "desk"
+  dawnfire.casa/storage: "true"
+
+# Longhorn's disk on Turing (ansible/tasks/longhorn_disks.yml), added once
+# Turing has joined k3s and Longhorn has registered it. budget_gib is how much
+# of the 8TB Longhorn may use; the rest stays for media. 1 TiB covers a second
+# copy of everything Babbage's 1 TB disk can hold. Raise it here and rerun
+# site-k3s.yml --limit turing to give Longhorn more.
+longhorn_disks:
+  - name: media
+    path: /mnt/media/longhorn
+    mount: /mnt/media
+    budget_gib: 1024

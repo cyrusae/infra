@@ -53,3 +53,12 @@ variable "default_data_path" {
   type        = string
   default     = "/mnt/storage/longhorn"
 }
+
+variable "create_default_disk_labeled_nodes" {
+  # true: only nodes labelled node.longhorn.io/create-default-disk=true get a
+  # default disk when they first register. Existing disks (Babbage's) are
+  # untouched either way. See README, "Which nodes hold Longhorn data".
+  description = "Create a default Longhorn disk only on nodes labelled for it."
+  type        = bool
+  default     = true
+}
