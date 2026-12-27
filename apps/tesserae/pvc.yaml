@@ -1,0 +1,15 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tesserae-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # Pictures, dashboards, settings, the reader's pairing, drawn frames and
+  # Tesserae's own backup ZIPs. Longhorn can grow it later, but not shrink it.
+  # No backup target yet, see README.md.
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 10Gi
