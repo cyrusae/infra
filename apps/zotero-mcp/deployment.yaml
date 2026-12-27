@@ -52,7 +52,7 @@ spec:
             # What Claude may do: read, add or edit. README.md, "What Claude can
             # change". Anything but read also needs a Zotero key that can write.
             - name: ACCESS
-              value: read
+              value: add
             # Sites it may download a paper from, subdomains included. DOIs, arXiv
             # IDs, ISBNs and BibTeX work whatever is listed here.
             - name: PAPER_HOSTS

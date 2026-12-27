@@ -13,7 +13,8 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 
 ## What Claude can change
 
-`ACCESS` in `deployment.yaml` decides. It starts at `read`.
+`ACCESS` in `deployment.yaml` decides. It's set to `add`: you chose to keep edits for
+Claude Code sessions on your Mac, when you're auditing the library together.
 
 | `ACCESS` | Claude can | Worst case |
 |---|---|---|
@@ -98,19 +99,16 @@ No `components/otel`: that's for our own code.
 
 Steps 1 to 3 come before the merge, on the branch `feat/zotero-mcp`.
 
-### 1. Choose the level, and make a Zotero key
+### 1. Make a Zotero key
 
 At https://www.zotero.org/settings/keys/new, name it `web-claude`:
 
-- **Personal library:** tick "Allow library access" and "Allow notes access".
-  Highlights and notes need the second one. Tick "Allow write access" only for `add`
-  or `edit`.
+- **Personal library:** tick "Allow library access", "Allow notes access" (for
+  highlights and notes) and "Allow write access" (for adding).
 - **Default group permissions:** None.
 
 Make a new key and don't reuse xteiro's, so you can revoke this one alone. Your user
 ID is the number on the key settings page ("Your userID for use in API calls").
-
-For `add` or `edit`, change the `value` under `ACCESS` in `deployment.yaml` too.
 
 ### 2. Seal the Secret
 
@@ -189,9 +187,9 @@ Then start a new chat. If the Zotero tools aren't there, reconnect the connector
 
 ## Changing the level later
 
-Change `ACCESS`, merge, and the pod restarts. Going up from `read` also needs a key that
-can write: edit the key's permissions on zotero.org, and there's nothing to reseal. In
-the portal, press sync on the server so it sees the new tools.
+Change `ACCESS`, merge, and the pod restarts. `edit` works with the same key. If you go
+down to `read`, untick write access on the key too, for the second lock; there's nothing
+to reseal. In the portal, press sync on the server so it sees the new tools.
 
 ## Upgrading
 
