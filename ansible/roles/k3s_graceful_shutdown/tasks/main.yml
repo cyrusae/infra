@@ -1,0 +1,51 @@
+---
+# roles/k3s_graceful_shutdown/tasks/main.yml
+# Stops pods in order when the node shuts down or reboots: ordinary workloads,
+# then Longhorn, then system pods.
+#
+# Why: on Dec 26, 2026 a plain reboot of Babbage took about 4 minutes. systemd
+# killed the containers after 90 s, and open-iscsi then hung on Longhorn
+# volumes whose backing pods were already gone. A UPS shutdown (NUT) would do
+# the same on a draining battery.
+#
+# How: the kubelet holds a systemd "delay" lock and stops pods itself first.
+# It only reads this at startup, so a change restarts k3s (running pods stay up).
+# Check it took:  systemd-inhibit --list   (look for a kubelet "shutdown" lock)
+
+# unattended-upgrades caps shutdown delays at 30 s in a file that outranks the
+# kubelet's own. Masking just that file is the fix the Kubernetes docs give.
+- name: Create the logind drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Mask the 30-second shutdown delay cap from unattended-upgrades
+  ansible.builtin.file:
+    src: /dev/null
+    dest: /etc/systemd/logind.conf.d/unattended-upgrades-logind-maxdelay.conf
+    state: link
+    force: true
+  become: true
+  notify:
+    - Reload systemd-logind
+    - Restart k3s for graceful shutdown
+
+- name: Create the kubelet drop-in directory
+  ansible.builtin.file:
+    path: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
+    state: directory
+  become: true
+
+- name: Write the graceful shutdown settings
+  ansible.builtin.template:
+    src: 60-graceful-shutdown.conf.j2
+    dest: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/60-graceful-shutdown.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart k3s for graceful shutdown

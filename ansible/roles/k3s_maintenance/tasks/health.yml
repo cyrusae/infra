@@ -8,6 +8,24 @@
 # container ready (READY 1/2). Flux: any Kustomization or HelmRelease whose
 # READY column isn't True.
 
+# Graceful node shutdown (k3s_graceful_shutdown) leaves the old pods behind as
+# Failed, reason "Terminated", next to their replacements. They'd look unhealthy
+# below until Kubernetes garbage-collects them, so clear just those.
+- name: Clear pods left over from a graceful node shutdown
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      k3s kubectl get pods -A --field-selector=status.phase=Failed \
+        -o jsonpath='{range .items[?(@.status.reason=="Terminated")]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' \
+        | while read -r ns pod; do
+            k3s kubectl delete pod -n "$ns" "$pod" --ignore-not-found
+          done
+    executable: /bin/bash
+  become: true
+  register: k3s_maintenance_leftovers
+  changed_when: k3s_maintenance_leftovers.stdout | default('') | length > 0
+  failed_when: false
+
 - name: Wait for every pod to be Running and ready (or Completed)
   ansible.builtin.shell:
     cmd: |
