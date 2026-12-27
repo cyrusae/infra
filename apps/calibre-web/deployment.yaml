@@ -1,0 +1,103 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calibre-web
+spec:
+  # OFF. Set to 1 to turn it on, then do README "Turning it on" straight away:
+  # it starts with a published default password.
+  # Never more than 1: Calibre's library is a SQLite database. Recreate, not
+  # RollingUpdate, because only one pod can hold the volume (see grobid).
+  replicas: 0
+  strategy:
+    type: Recreate
+  # The first pull is about 600 MB.
+  progressDeadlineSeconds: 1200
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: calibre-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: calibre-web
+    spec:
+      # Only wired nodes that hold Longhorn data, like belt-db: SQLite over
+      # Wi-Fi would be slow and fragile.
+      nodeSelector:
+        dawnfire.casa/storage: "true"
+      enableServiceLinks: false
+      # It has no business with the cluster's API.
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: calibre-web
+          # Someone else's software:
+          # github.com/crocodilestick/Calibre-Web-Automated (GPL-3.0).
+          # The start script needs root to fix ownership on the volume, then
+          # runs the server as PUID:PGID, so there's no runAsUser here.
+          image: crocodilestick/calibre-web-automated:v4.0.8
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8083
+              protocol: TCP
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: America/Los_Angeles
+            # How many proxies sit in front of it: just Traefik. Add one if it
+            # ever goes behind the Cloudflare tunnel.
+            - name: TRUSTED_PROXY_COUNT
+              value: "1"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              # Converting a book runs Calibre's converter. My guess, not
+              # measured; adjust once it has done a few big ones.
+              cpu: 2000m
+              memory: 2Gi
+          # One volume, three folders. They have to be separate mounts, never
+          # one inside another.
+          volumeMounts:
+            - name: data
+              mountPath: /config
+              subPath: config
+            - name: data
+              mountPath: /calibre-library
+              subPath: library
+            # A drop box, not storage: every file is deleted once imported.
+            - name: data
+              mountPath: /cwa-book-ingest
+              subPath: ingest
+          # The first start sets up Calibre and an empty library.
+          startupProbe:
+            tcpSocket:
+              port: http
+            failureThreshold: 60
+            periodSeconds: 5
+          # Only "is the port open": /health also opens the library database,
+          # and a busy import shouldn't get the pod restarted.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 30
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: calibre-web-data
