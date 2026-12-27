@@ -189,17 +189,21 @@ A node with several data drives lists them in `storage_disks` in its `host_vars`
 
 ```yaml
 storage_disks:
-  - device: /dev/disk/by-id/ata-ST8000VN004-XXXXXX_SERIAL   # whole disk, no -part suffix
+  - match:                    # pick the drive by what it is...
+      model: "ST8000VN*"      # as `lsblk -o NAME,MODEL` shows it; * matches anything
+      min_size_gib: 7000
     path: /mnt/media
     label: media              # optional; set only when the role formats the drive
     opts: defaults,nofail     # optional; default "defaults"
-  - device: /dev/disk/by-id/ata-ST4000VN006-XXXXXX_SERIAL
+  - device: /dev/disk/by-id/ata-ST4000VN006-XXXXXX_SERIAL   # ...or by its ID (whole disk, no -part suffix)
     path: /mnt/backup
     label: backup
     opts: defaults,nofail
 ```
 
-- Use `/dev/disk/by-id/...` for `device` (`ls -l /dev/disk/by-id/ | grep -v part`). A bare `sdb` still works, but can name a different drive once drives are added or moved.
+- Each entry names its drive with exactly one of `match` or `device`.
+- `match` checks every fixed disk that isn't the OS disk against the model and minimum size. Exactly one has to fit, or the run stops; a second drive of the same model, or a missing one, is never guessed at. The role then uses that disk's `/dev/disk/by-id` path and prints which disk it picked, so a `--check` run shows the choice before anything is formatted. A replacement drive of the same model needs no edit.
+- For `device`, use `/dev/disk/by-id/...` (`ls -l /dev/disk/by-id/ | grep -v part`). A bare `sdb` still works, but can name a different drive once drives are added or moved.
 - `fstype` (default `ext4`) is only used to format a blank drive. A drive that already has a filesystem is mounted as whatever it is.
 - `nofail` lets the machine boot without that drive. Anything writing to the mount point while the drive is missing writes to the OS disk instead; the role then refuses to mount over the non-empty folder on its next run.
 - `/mnt/storage` is still created as a folder on every node, so Longhorn's default disk (`/mnt/storage/longhorn`) has somewhere to go. To put it on one of the listed drives instead, add an entry with `path: /mnt/storage`.

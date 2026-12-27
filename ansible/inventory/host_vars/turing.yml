@@ -27,22 +27,30 @@
 # its unit should carry RequiresMountsFor=/mnt/backup, so it won't start and
 # write to the SSD when the 4TB is missing.
 #
-# Before the first run, swap in the real IDs. After the shop install:
-#   ls -l /dev/disk/by-id/ | grep -v part
-# and use the ata-ST8000VN... and ata-ST4000VN... entries (whole disk, no
-# -part suffix). Blank drives get formatted ext4 with the label below;
-# anything already on them stops the run instead.
+# The drives are found by model and size, not by ID (roles/storage, match:).
+# IronWolf model numbers start ST8000VN / ST4000VN; the sizes rule out
+# anything smaller that happens to share a prefix. Exactly one disk must fit
+# each entry, or the run stops without touching anything. Check what it picks
+# before the real run:
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags storage --limit turing --check --diff
+# and compare with `lsblk -o NAME,MODEL,SIZE,SERIAL` on Turing. Blank drives
+# get formatted ext4 with the label below; anything already on them stops
+# the run instead.
 #
 # nofail: Turing still boots if one of these drives dies or is unplugged.
 # Anything that writes to /mnt/media or /mnt/backup while the drive is
 # missing writes to the OS disk instead; the role refuses to mount over a
 # non-empty folder on its next run, which is how you'd find out.
 storage_disks:
-  - device: /dev/disk/by-id/REPLACE-WITH-8TB-ID
+  - match:
+      model: "ST8000VN*"
+      min_size_gib: 7000     # an 8TB drive is about 7450 GiB
     path: /mnt/media
     label: media
     opts: defaults,nofail
-  - device: /dev/disk/by-id/REPLACE-WITH-4TB-ID
+  - match:
+      model: "ST4000VN*"
+      min_size_gib: 3500     # a 4TB drive is about 3725 GiB
     path: /mnt/backup
     label: backup
     opts: defaults,nofail

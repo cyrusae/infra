@@ -21,6 +21,10 @@
     storage_opts: "{{ storage_disk.opts | default('defaults') }}"
     # Where to tell the user to set the device in messages.
     storage_var_hint: "{{ 'storage_device' if storage_disk.legacy | default(false) else 'storage_disks' }}"
+    storage_match: "{{ storage_disk.match | default({}) }}"
+    # The kernel's view of the disks. Read through a variable so a test can
+    # pass in its own with -e (extra vars outrank set_fact).
+    storage_seen_devices: "{{ ansible_facts['devices'] }}"
 
 # -------------------------------------------------------
 # Always safe: ensure the mount point exists
@@ -70,6 +74,74 @@
       ansible.builtin.fail:
         msg: "Could not work out which disk holds / on {{ inventory_hostname }}. Not touching any drive."
       when: storage_os_disks.stdout_lines | length == 0
+
+    # match: pick the drive by what it is rather than by name. Every fixed,
+    # non-virtual disk that isn't the OS disk is checked against the model
+    # (* as a wildcard) and minimum size. Exactly one must fit;
+    # none or several stops the run, so a second drive of the same model, or
+    # a missing one, never gets guessed at.
+    - name: Find the disk that fits match
+      when: storage_match | length > 0
+      block:
+        - name: List disks that fit match
+          vars:
+            storage_min_sectors: "{{ (storage_match.min_size_gib | default(0) | int) * 2097152 }}"
+            # The model with * as a wildcard: escape each literal piece, join with .*
+            storage_model_re: >-
+              {{ '^' ~ ((storage_match.model | default('*') | string).split('*')
+                        | map('regex_escape') | join('.*')) ~ '$' }}
+            storage_candidates: >-
+              {{
+                storage_seen_devices
+                | dict2items
+                | selectattr('value.removable', 'equalto', '0')
+                | rejectattr('key', 'in', storage_os_disks.stdout_lines)
+                | rejectattr('key', 'search', '^(loop|sr|zram|dm-|md|ram)')
+                | selectattr('value.model', 'defined')
+                | selectattr('value.model', 'match', storage_model_re)
+                | list
+              }}
+          ansible.builtin.set_fact:
+            # sectors are 512-byte units, so one GiB is 2097152 of them.
+            storage_matches: >-
+              {%- set fits = [] -%}
+              {%- for d in storage_candidates -%}
+              {%- if (d.value.sectors | default(0) | int) >= (storage_min_sectors | int) -%}
+              {%- set _ = fits.append(d) -%}
+              {%- endif -%}
+              {%- endfor -%}
+              {{ fits }}
+
+        - name: Fail unless exactly one disk fits match
+          ansible.builtin.fail:
+            msg: >-
+              {{ storage_matches | length }} disks on {{ inventory_hostname }} fit the match for
+              {{ storage_path }} ({{ storage_match }}){% if storage_matches | length > 0 %}:
+              {{ storage_matches | map(attribute='key') | join(', ') }}{% endif %}. Exactly one must.
+              `lsblk -o NAME,MODEL,SIZE` shows what's there; narrow the match, or name the
+              drive with device: instead.
+          when: storage_matches | length != 1
+
+        # Prefer the maker's by-id name (ata-..., nvme-...) over wwn-..., and
+        # fall back to /dev/<name> only if udev gave it no by-id link at all.
+        - name: Use the stable path of the disk that fits
+          vars:
+            storage_ids: "{{ storage_matches[0].value.links.ids | default([]) }}"
+            storage_named_ids: "{{ storage_ids | reject('match', '^wwn-') | list }}"
+          ansible.builtin.set_fact:
+            storage_dev: >-
+              {{
+                '/dev/disk/by-id/' ~ (storage_named_ids + storage_ids) | first
+                if storage_ids | length > 0
+                else '/dev/' ~ storage_matches[0].key
+              }}
+
+        - name: Show which disk fits match
+          ansible.builtin.debug:
+            msg: >-
+              {{ storage_path }} on {{ inventory_hostname }}: match picked
+              {{ storage_matches[0].key }} ({{ storage_matches[0].value.model }},
+              {{ storage_matches[0].value.size }}) as {{ storage_dev }}.
 
     # Largest fixed disk that isn't the OS disk or a virtual device.
     # Only a suggestion: nothing is formatted or mounted from this.
@@ -138,7 +210,7 @@
     - name: Fail if the named device is missing
       ansible.builtin.fail:
         msg: >-
-          {{ storage_var_hint }} names '{{ storage_disk.device }}' for {{ storage_path }}, but
+          {{ storage_var_hint }} names '{{ storage_disk.device | default(storage_dev) }}' for {{ storage_path }}, but
           {{ storage_dev }} doesn't exist on {{ inventory_hostname }}.
           `ls -l /dev/disk/by-id/` lists the stable names.
       when: not storage_device_stat.stat.exists

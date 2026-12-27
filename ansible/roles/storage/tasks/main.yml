@@ -14,7 +14,9 @@
 #   - If no device is named (only possible for /mnt/storage via storage_device),
 #     the role only reports the largest non-OS disk it can see and changes
 #     nothing. Set storage_device in host_vars/<node>.yml to opt the node in.
-#   - With a device named, it formats the device only if the device has no
+#   - Instead of device, an entry can give match (model and/or minimum size);
+#     the role picks the one disk that fits and stops if none or several do.
+#   - With a device named or matched, it formats the device only if the device has no
 #     filesystem, no partition table and no other signature that wipefs can
 #     see. Anything else with a filesystem is mounted as it is; anything else
 #     (a partitioned disk, an unknown signature) stops the run.
@@ -60,10 +62,13 @@
       - item.path is string
       - item.path is match('^/.+')
       - item.path | regex_replace('/+$', '') not in ['', '/', '/boot', '/home', '/usr', '/var', '/etc', '/mnt']
-      - item.legacy | default(false) or (item.device | default('') | length > 0)
+      - >-
+        item.legacy | default(false)
+        or ((item.device | default('') | length > 0) != (item.match is defined))
+      - item.match is not defined or (item.match is mapping and item.match | length > 0)
       - item.label | default('') | length <= 16
     fail_msg: >-
-      storage_disks entry {{ item }} on {{ inventory_hostname }} needs a device and an
+      storage_disks entry {{ item }} on {{ inventory_hostname }} needs exactly one of device or match, and an
       absolute path that isn't a system directory (and a label of 16 characters or fewer).
     quiet: true
   loop: "{{ storage_disks_effective }}"
@@ -75,8 +80,8 @@
     that:
       - storage_disks_effective | map(attribute='path') | unique | length == storage_disks_effective | length
       - >-
-        storage_disks_effective | map(attribute='device') | select | unique | length
-        == storage_disks_effective | map(attribute='device') | select | length
+        storage_disks_effective | map(attribute='device', default='') | select | unique | length
+        == storage_disks_effective | map(attribute='device', default='') | select | length
     fail_msg: "storage_disks on {{ inventory_hostname }} lists the same mount point or the same device twice."
     quiet: true
 

@@ -16,10 +16,18 @@ storage_device: ""
 # behaves exactly as before: one drive, storage_device, at /mnt/storage.
 # Set it in host_vars and storage_device is ignored for that node.
 #
-# Each entry:
-#   device:  required. A stable path, preferably /dev/disk/by-id/... (survives
-#            drives being added or reordered). A bare name like "sdb" also
-#            works but can point at a different drive after a hardware change.
+# Each entry names its drive in one of two ways (exactly one per entry):
+#   device:  a stable path, preferably /dev/disk/by-id/... (survives drives
+#            being added or reordered). A bare name like "sdb" also works but
+#            can point at a different drive after a hardware change.
+#   match:   what the drive is, for when you'd rather not copy an ID:
+#              model:        model as the kernel reports it (`lsblk -o NAME,MODEL`),
+#                            * matches anything, e.g. "ST8000VN*"
+#              min_size_gib: smallest size that counts, in GiB
+#            At least one of the two. Every fixed disk that isn't the OS disk
+#            is checked; exactly one must fit, or the run stops. The role then
+#            uses that disk's /dev/disk/by-id path and shows it in the output.
+#            A replacement drive of the same model needs no edit.
 #   path:    required. Absolute mount point, e.g. /mnt/media.
 #   fstype:  optional. Filesystem to create IF the device is blank (default ext4).
 #            An existing filesystem is mounted as whatever it already is.
@@ -30,8 +38,12 @@ storage_device: ""
 #
 # Example:
 # storage_disks:
-#   - device: /dev/disk/by-id/ata-ST8000VN004-XXXXXX_SERIAL
+#   - match: {model: "ST8000VN*", min_size_gib: 7000}
 #     path: /mnt/media
+#     label: media
+#     opts: defaults,nofail
+#   - device: /dev/disk/by-id/ata-ST4000VN006-XXXXXX_SERIAL
+#     path: /mnt/backup
 #     label: media
 #     opts: defaults,nofail
 storage_disks: []
