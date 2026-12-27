@@ -26,4 +26,4 @@ labels:
 
 images:
   - name: registry.dawnfire.casa/rtfc
-    newTag: 6bcc9f8
+    newTag: a2b1e07
