@@ -56,6 +56,13 @@
   register: laptop_wifi_ifaces
   changed_when: false
 
+# Facts are gathered once per run (gathering = smart in ansible.cfg), and on a
+# new laptop that can be a long time ago by now. Look again before touching the
+# radio: a stale default route could cut the node off.
+- name: Look at the network again before deciding
+  ansible.builtin.setup:
+    gather_subset: ["!all", "!min", network]
+
 - name: Decide whether Wi-Fi can go off
   ansible.builtin.set_fact:
     laptop_wifi_list: "{{ laptop_wifi_ifaces.stdout_lines }}"
