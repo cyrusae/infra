@@ -9,8 +9,7 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - ingress.yaml
-  # Uncomment once it's sealed (README.md, step 2). Keep the indent.
-  # - zotero-mcp.sealed.yaml
+  - zotero-mcp.sealed.yaml
 
 # A changed serve.py gets a new ConfigMap name, which restarts the pod.
 configMapGenerator:
