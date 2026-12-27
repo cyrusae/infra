@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: tinyauth-users
+  namespace: tinyauth
+spec:
+  encryptedData:
+    users: AgDBWjlsnrHI2CzGZVeNRkEImmkvxifNqgYiDsPtxeHDeE6gke4YTlotWlC8/RJUgEXg20zIM9AZkgcUg1DVFKFyvGlN0+dr+rIKDw2CNv2hIhuTCK5ejf+/r3tidIbFX51f0jd+WNWCMGtE8br9hvYAYd9h0sSIry6vSgfrBKlHOA8hpifLvPVkbqkXiNEJ2TseFYUsWVWP7gdWzmIfSuNwlxinDOJNsVyRHSql2kxoIQmK9ikFBkXMY/BJyiB8owpbDaoSbVW2Y0k4SHfZNzKDcTeOe+fU0DI4vaJKV4DrmioCjsoffUtsKG0t2Pk/m2OPKDaXDulr9U82cbGD+FMxpiJyh7sqAUxPoAJ5LgI3Rk2TFCk/MQOYhX/Ct/yHNWsxrRXKTmLq3CV1E7CjcVkNn5d92hwwvFQRvTjBLY85Gfn3M+WjC6923XHyJmLqEGssiTMhJBgOpcxzBdVWRpPWC1p7Pui2ua1RNklrL+fLaCAzJ1D1/twiYmp+AGgU8b/JqC8+yfGw8wWNjbqxIgn4TR0XpO1ldTyAK/67VoFPdBUJ2X2InK7RBgiMavOWy9IhHoDlqtv6Ko2rh/rBLr81/+sYMrwu55APgO1LskErgz2N1ovItgH9F3vkZoJdjQveNb3+uS5DeHYYKeqyB7Q6T3k1no1TS7U/yhKDLy3t8nA8htIGSHx7p7lWb4Ipd6ui89K02oAFISZMH6YP7HzVNFRRt3yU9QFqfPe0f5pliaRW8Oarfw3fkFQtI8H1G0uhWtcGMHWBJQT3owyRrmHY+odc
+  template:
+    metadata:
+      name: tinyauth-users
+      namespace: tinyauth
