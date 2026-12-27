@@ -1,0 +1,26 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tesserae
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # Plain HTTP is redirected to HTTPS cluster-wide. Give the reader the
+    # https:// address, so its sleep-time download needs no redirect.
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+    - hosts:
+        - tesserae.dawnfire.casa
+      secretName: tesserae-tls
+  rules:
+    - host: tesserae.dawnfire.casa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tesserae
+                port:
+                  number: 8765

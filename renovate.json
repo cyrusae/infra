@@ -203,6 +203,17 @@
       "groupName": "sealed-secrets"
     },
     {
+      "description": "Tesserae releases every day or two. One PR a week with the newest, not one per minor (separateMultipleMinor above).",
+      "matchPackageNames": [
+        "ghcr.io/dmellok/tesserae"
+      ],
+      "separateMultipleMinor": false,
+      "groupName": "tesserae",
+      "prBodyNotes": [
+        "Pre-1.0, so a minor can break things. Make a backup in Tesserae (Settings > System > Backups) before merging."
+      ]
+    },
+    {
       "description": "A Cluster and its dump CronJob must run the same Postgres, so they move in one PR.",
       "matchPackageNames": [
         "ghcr.io/cloudnative-pg/postgresql"
