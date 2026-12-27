@@ -59,19 +59,26 @@ citation services give it, and those can be any public site.
 |---|---|---|
 | Works with the Mac asleep | yes | no |
 | Sees a change | after your Zotero app has synced it | at once |
-| Search by meaning | its own index, from the text Zotero synced | its own index, from the PDF files |
+| Search by meaning | off, see below | its own index, from the PDF files |
 | PDFs | downloaded from Zotero Storage when read | read off the disk |
 | RSS feeds, searching several libraries at once | no | yes |
 | Group libraries | no, just yours | yes |
 
-**The search index looks after itself.** A search by meaning also checks for changes in
-the background, at most once a minute, so a new paper turns up a search or two later.
-Ordinary search sees it at once.
+**Search by meaning is off.** Building its index means a lot of heavy CPU and memory
+work, and on Dec 27, 2026 Babbage crashed about six minutes into it, with its CPU at
+88 °C. On the next boot the kernel reported a hardware error from the CPU. Babbage has a
+CPU fault that heavy memory use can trigger (Notion: "Babbage reboots and the CPU
+defect"), so the index very likely set it off, though that isn't certain. So
+`SEARCH_BY_MEANING` in `deployment.yaml` is `"off"`: nothing is indexed, and Claude
+doesn't get the two tools that need the index. The CPU limit is half a core as well.
 
-It needs the text of your PDFs on zotero.org: in the Zotero app, Settings → Sync →
-"Sync full-text content". Searching by meaning looks inside papers by default, so it
-passes over any without synced text. Ordinary search still finds those, and Claude can
-search by meaning over titles and abstracts if you ask it to.
+Claude can still search titles, authors, tags and the text inside your PDFs, because
+zotero.org does that part. For the text it needs, in the Zotero app, Settings → Sync →
+"Sync full-text content".
+
+Turning it back on is for a machine that can take the load, such as Turing: set
+`SEARCH_BY_MEANING` to `"on"`, pin the pod to that machine, and raise the limits to
+2 CPUs and 2Gi. The index starts again from nothing.
 
 **Two writers at once.** Zotero numbers every version of an item and refuses a change
 based on an old one. zotero-mcp then tries again from the new version, or tells Claude
@@ -86,9 +93,9 @@ the change synced.
 
 | Piece | Why |
 |---|---|
-| Deployment, 1 replica, `Recreate` | only one copy may write the search index |
+| Deployment, 1 replica, `Recreate` | only one pod can hold the volume |
 | `serve.py` | the list of allowed tools, and the settings for search |
-| `zotero-mcp-index` PVC, 3Gi | the index and an 80 MB model. Rebuildable, no backup |
+| `zotero-mcp-index` PVC, 3Gi | for the search index, unused while that is off. No backup needed |
 | NetworkPolicy | in from Traefik only; out to the public internet only |
 | Ingress | `mcp-zotero.dawnfire.casa`. It also works on your home network, so the server asks for its own token |
 | SealedSecret | the Zotero key, your user ID, that token |
@@ -106,6 +113,9 @@ At https://www.zotero.org/settings/keys/new, name it `web-claude`:
 - **Personal library:** tick "Allow library access", "Allow notes access" (for
   highlights and notes) and "Allow write access" (for adding).
 - **Default group permissions:** None.
+
+Zotero's page may not let you select the new key, and it's easy to mistype. If so,
+right-click it, choose Inspect, and copy it from the page's code.
 
 Make a new key and don't reuse xteiro's, so you can revoke this one alone. Your user
 ID is the number on the key settings page ("Your userID for use in API calls").
@@ -129,6 +139,13 @@ kubectl create secret generic zotero-mcp -n zotero-mcp \
 unset ZOTERO_KEY ZOTERO_USER_ID AUTH_TOKEN
 ```
 
+Before the `kubectl` line, check the key. This should print your user ID and access, not
+"Invalid key":
+
+```sh
+curl -s -H "Zotero-API-Key: $ZOTERO_KEY" https://api.zotero.org/keys/current | grep -v '"key"'
+```
+
 ### 3. Merge
 
 Uncomment the `zotero-mcp.sealed.yaml` line in `kustomization.yaml`, commit, push,
@@ -139,8 +156,7 @@ kubectl -n zotero-mcp get pods        # 1/1 Running
 kubectl -n zotero-mcp logs deploy/zotero-mcp | grep ACCESS
 ```
 
-The index builds on its own after that, using up to two CPUs. My guess is an hour or so
-for a few hundred papers. Everything except search by meaning works meanwhile.
+The second line should say `SEARCH_BY_MEANING=off: 33 tools`.
 
 ### 4. Cloudflare
 
@@ -208,4 +224,4 @@ log says if a tool named in `serve.py` no longer exists.
 | tools answer 403 or "Forbidden" | the Zotero key lacks a permission, or `library-id` isn't your number |
 | "switched off on this server" | that's `ACCESS` doing its job |
 | "only fetches from paper sites" | add the site to `PAPER_HOSTS`, or give Claude the DOI |
-| search by meaning misses papers you have | full-text sync is off in the Zotero app, or the index is still building |
+| a search misses words you know are in a PDF | full-text sync is off in the Zotero app |
