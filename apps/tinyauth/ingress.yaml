@@ -1,0 +1,25 @@
+---
+# The login page. Apps behind the forward-auth Middleware redirect here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tinyauth
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+    - hosts:
+        - auth.dawnfire.casa
+      secretName: tinyauth-tls
+  rules:
+    - host: auth.dawnfire.casa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tinyauth
+                port:
+                  number: 3000

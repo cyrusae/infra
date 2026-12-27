@@ -1,0 +1,108 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tinyauth
+spec:
+  # One is enough: sessions live in a SQLite file on an emptyDir, so a second
+  # pod wouldn't know the first one's sessions. A restart signs you out, which
+  # is the whole cost of not giving it a volume.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tinyauth
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tinyauth
+    spec:
+      # Kubernetes would otherwise add TINYAUTH_PORT=tcp://… and friends for the
+      # Service of the same name. Tinyauth reads every TINYAUTH_* variable as
+      # config, so keep made-up values out of that prefix.
+      enableServiceLinks: false
+      # It only checks cookies; it has no business with the cluster's API.
+      automountServiceAccountToken: false
+      securityContext:
+        # The image makes a "tinyauth" user (uid/gid 1000) but doesn't switch to
+        # it, so set it here.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tinyauth
+          # Someone else's software: github.com/tinyauthapp/tinyauth (GPL-3.0).
+          image: ghcr.io/tinyauthapp/tinyauth:v5.2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            # The login page. The session cookie is set for the parent domain
+            # (dawnfire.casa), so one sign-in covers every app behind the
+            # forward-auth Middleware.
+            - name: TINYAUTH_APPURL
+              value: https://auth.dawnfire.casa
+            # htpasswd-style lines (user:bcrypt-hash), from the sealed Secret.
+            - name: TINYAUTH_AUTH_USERSFILE
+              value: /secrets/users
+            - name: TINYAUTH_AUTH_SECURECOOKIE
+              value: "true"
+            # Default is "auto", which reads Ingress annotations through the
+            # Kubernetes API when it finds itself in a cluster. Not wanted:
+            # access rules, if ever needed, go in env here.
+            - name: TINYAUTH_LABELPROVIDER
+              value: none
+            # Default on: a periodic version ping to the project.
+            - name: TINYAUTH_ANALYTICS_ENABLED
+              value: "false"
+            - name: TINYAUTH_RESOURCES_ENABLED
+              value: "false"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: users
+              mountPath: /secrets
+              readOnly: true
+          startupProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: users
+          secret:
+            secretName: tinyauth-users
