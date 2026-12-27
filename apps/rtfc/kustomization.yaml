@@ -1,0 +1,29 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: rtfc
+
+resources:
+  - namespace.yaml
+  # Sealed on Ariel (README.md, "Sealing"). Uncomment both once the files exist;
+  # Flux can't build this directory if it lists a file that isn't there.
+  # - rtfc-secrets.sealed.yaml
+  # - rtfc-config.sealed.yaml
+  - deployment.yaml
+  - service.yaml
+  - prometheusrule.yaml
+
+# OTLP endpoint and friends, as the otel-env ConfigMap (see its README).
+components:
+  - ../../components/otel
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: rtfc
+      app.kubernetes.io/managed-by: flux
+
+images:
+  - name: registry.dawnfire.casa/rtfc
+    newTag: 6bcc9f8
