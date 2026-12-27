@@ -1,0 +1,28 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: belt
+  namespace: flux-system
+spec:
+  # The Cluster type doesn't exist until the operator is installed.
+  dependsOn:
+    - name: cnpg
+  interval: 10m
+  path: ./apps/belt
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Off, and keep it off: deleting a CNPG Cluster deletes its volumes with it.
+  # The database's objects also carry kustomize.toolkit.fluxcd.io/prune:
+  # disabled, in case pruning is ever turned on for everything.
+  prune: false
+  wait: true
+  # The first start pulls the Postgres image and creates the database.
+  timeout: 10m
+  # Ready means Postgres is up. Without this, Flux calls a brand new Cluster
+  # healthy before the operator has touched it.
+  healthCheckExprs:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      current: status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')

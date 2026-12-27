@@ -1,0 +1,53 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cnpg
+  namespace: flux-system
+spec:
+  interval: 1h
+  releaseName: cnpg
+  targetNamespace: cnpg-system
+  storageNamespace: cnpg-system
+  chart:
+    spec:
+      chart: cloudnative-pg
+      # Latest as of Dec 27, 2026. Installs operator 1.31.0, which supports
+      # Kubernetes 1.35 to 1.37 and Postgres 15 to 19.
+      version: "0.30.0"
+      sourceRef:
+        kind: HelmRepository
+        name: cloudnative-pg
+        namespace: flux-system
+      interval: 24h
+  # No `crds:` policy here on purpose. Flux's CRD policies only cover a chart's
+  # crds/ folder, and this chart keeps its CRDs in templates/, so they upgrade
+  # with the chart. They carry helm.sh/resource-policy: keep, so uninstalling
+  # the chart leaves them, and every database, in place.
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # The operator only reacts to changes. Databases keep running while it is
+    # down or restarting, so one replica is plenty.
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+    # The operator's own metrics. Each database has its own PodMonitor, next
+    # to its Cluster. kube-prometheus-stack only picks up monitors that carry
+    # its release label.
+    monitoring:
+      podMonitorEnabled: true
+      podMonitorAdditionalLabels:
+        release: kube-prometheus-stack
+      # The project's own Grafana dashboard, as a ConfigMap that Grafana's
+      # sidecar loads. It covers every Cluster on the cluster.
+      grafanaDashboard:
+        create: true

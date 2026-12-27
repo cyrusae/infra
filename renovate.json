@@ -86,6 +86,17 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "fluxcd/flux2"
+    },
+    {
+      "customType": "regex",
+      "description": "Postgres image in a CloudNativePG Cluster. The kubernetes manager only reads `image:`, not `imageName:`.",
+      "managerFilePatterns": [
+        "/(^|/)apps/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "\\n\\s*imageName:\\s*(?<depName>[^\\s:@]+):(?<currentValue>[^\\s@]+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -190,6 +201,54 @@
         "sealed-secrets"
       ],
       "groupName": "sealed-secrets"
+    },
+    {
+      "description": "A Cluster and its dump CronJob must run the same Postgres, so they move in one PR.",
+      "matchPackageNames": [
+        "ghcr.io/cloudnative-pg/postgresql"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "postgres (CloudNativePG)",
+      "prBodyNotes": [
+        "Merging restarts each database on this image: a short outage for anything using it."
+      ]
+    },
+    {
+      "description": "A Postgres major converts the data directory in place. Never a routine bump.",
+      "matchPackageNames": [
+        "ghcr.io/cloudnative-pg/postgresql"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "postgres (CloudNativePG)",
+      "labels": [
+        "dependencies",
+        "upgrade-order"
+      ],
+      "prBodyNotes": [
+        "⚠️ **Upgrade order.** This converts the database's files to a new Postgres major, with the database offline while it runs. Take a dump first, check it restores, and read CloudNativePG's \"PostgreSQL major upgrades\" page before merging."
+      ]
+    },
+    {
+      "description": "CloudNativePG operator: each minor supports only certain Kubernetes minors, and an operator upgrade can restart every database.",
+      "matchPackageNames": [
+        "cloudnative-pg"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "labels": [
+        "dependencies",
+        "upgrade-order"
+      ],
+      "prBodyNotes": [
+        "⚠️ **Upgrade order.** Check that the new operator supports the running k3s minor (CloudNativePG docs, \"Supported releases\"). Upgrading the operator can restart every database it runs."
+      ]
     }
   ]
 }

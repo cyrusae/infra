@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# CloudNativePG (CNPG): the operator that runs Postgres on the cluster. It
+# holds no data itself. Each database is a Cluster object in its app's own
+# folder (apps/belt is the first).
+# Plan: Notion > Homelab > "Postgres on k3s: plan".
+resources:
+  - namespace.yaml
+  - helmrepository.yaml
+  - helmrelease.yaml
