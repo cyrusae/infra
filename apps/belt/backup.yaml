@@ -1,0 +1,97 @@
+---
+# Nightly dump of belt's database, kept for a week. This volume sits on the
+# same physical disk as the database, so it covers a bad migration or a
+# dropped table, NOT a dead disk. README.md has the off-machine copy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: belt-db-dumps
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: belt-db-dump
+spec:
+  schedule: "15 3 * * *"
+  timeZone: America/Los_Angeles
+  # If Babbage was off at 3:15, run when it comes back, up to 12 hours late.
+  startingDeadlineSeconds: 43200
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 7200
+      # Clears finished pods, a failed one included, after two days.
+      ttlSecondsAfterFinished: 172800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          nodeSelector:
+            dawnfire.casa/storage: "true"
+          securityContext:
+            # The postgres user in CNPG's images.
+            runAsUser: 26
+            runAsGroup: 26
+            fsGroup: 26
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: dump
+              # Same image as the database: pg_dump must not be older than
+              # the server it reads.
+              image: ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie
+              command: ["/bin/bash", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  umask 077
+                  cd /dumps
+                  rm -f ./*.partial
+                  file="belt-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  # The extension belongs to the operator, which adds it to
+                  # every database it makes. Leaving it out lets belt's own
+                  # user restore the dump.
+                  pg_dump --format=custom --exclude-extension=pg_stat_statements \
+                    --file="$file.partial" "$BELT_DSN"
+                  # Read the whole file back before trusting it.
+                  pg_restore --file=/dev/null "$file.partial"
+                  mv "$file.partial" "$file"
+                  # Keep the newest 7. Only reached if today's dump is good.
+                  ls -1 belt-*.dump | sort -r | tail -n +8 | xargs -r rm --
+                  ls -lh
+              env:
+                - name: BELT_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: belt-db-app
+                      key: uri
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: dumps
+                  mountPath: /dumps
+          volumes:
+            - name: dumps
+              persistentVolumeClaim:
+                claimName: belt-db-dumps

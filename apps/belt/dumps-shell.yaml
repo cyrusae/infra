@@ -1,0 +1,47 @@
+---
+# A throwaway pod for looking at or restoring the nightly dumps. Not in
+# kustomization.yaml, so Flux never applies it. Used by hand, see README.md:
+#   kubectl apply -f apps/belt/dumps-shell.yaml
+#   kubectl -n belt exec -it dumps-shell -- bash
+#   kubectl -n belt delete pod dumps-shell
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dumps-shell
+  namespace: belt
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  # Stops itself after four hours if you forget it.
+  activeDeadlineSeconds: 14400
+  nodeSelector:
+    dawnfire.casa/storage: "true"
+  securityContext:
+    runAsUser: 26
+    runAsGroup: 26
+    fsGroup: 26
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: shell
+      image: ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie
+      command: ["sleep", "infinity"]
+      workingDir: /dumps
+      env:
+        - name: BELT_DSN
+          valueFrom:
+            secretKeyRef:
+              name: belt-db-app
+              key: uri
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: dumps
+          mountPath: /dumps
+  volumes:
+    - name: dumps
+      persistentVolumeClaim:
+        claimName: belt-db-dumps

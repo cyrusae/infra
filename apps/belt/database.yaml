@@ -1,0 +1,80 @@
+---
+# belt's Postgres. The CNPG operator (infrastructure/cnpg) reads this and runs
+# the real thing: pod belt-db-1, its volumes, the Services belt-db-rw, -ro and
+# -r, and the Secret belt-db-app that belt logs in with. See README.md.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: belt-db
+  annotations:
+    # Deleting this object deletes the data. Flux must never do that.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  # One copy. A second only helps once another storage node exists (Turing);
+  # then raise this rather than Longhorn's replica count.
+  instances: 1
+
+  # "standard", not "system": the system images are deprecated, and all they
+  # add is the old built-in Barman, which the backup plugin replaces. Standard
+  # includes pgvector. Renovate follows this tag (customManagers in
+  # renovate.json). A new major (20) is not a routine bump.
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie
+
+  # Only wired, always-on nodes that hold Longhorn data: Babbage, later
+  # Turing. On a laptop every write would cross Wi-Fi to reach the volume.
+  # The label is ours; until a node has it, the database pod stays Pending.
+  affinity:
+    nodeSelector:
+      dawnfire.casa/storage: "true"
+
+  # A PodDisruptionBudget stops Kubernetes from evicting a pod it can't spare.
+  # With one instance that means never, so `kubectl drain` of its node would
+  # always fail. Turn it back on when instances goes above 1.
+  enablePDB: false
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 2Gi
+    limits:
+      memory: 2Gi
+  # Change CPU or memory on the running pod instead of restarting it.
+  resourcesUpdateStrategy: inPlace
+
+  # Volumes can grow later but never shrink. Longhorn only uses the space
+  # that's actually written.
+  storage:
+    storageClass: longhorn-bulk
+    size: 50Gi
+  # The write-ahead log gets its own volume, so a full data volume can't stop
+  # Postgres from shutting down cleanly, and so a backlog of unshipped log
+  # (once continuous backups exist) can't fill the data volume. Can be added
+  # to a cluster later, but never removed.
+  walStorage:
+    storageClass: longhorn-bulk
+    size: 10Gi
+
+  # Read once, when the database is created. Changing it later does nothing.
+  bootstrap:
+    initdb:
+      database: belt
+      owner: belt
+      # Postgres's own Unicode rules. CNPG's default is the C locale, where
+      # lower() leaves É and Ñ alone, and belt searches answers with lower().
+      encoding: UTF8
+      localeProvider: builtin
+      builtinLocale: C.UTF-8
+
+  postgresql:
+    parameters:
+      # A quarter of the memory limit, the usual starting point.
+      shared_buffers: 512MB
+      # What ends up in the log, and so in Loki. Slow queries are logged with
+      # their text, which can include prompts and answers.
+      log_min_duration_statement: 250ms
+      log_lock_waits: "on"
+      log_autovacuum_min_duration: 1s
+      log_temp_files: "0"
+      # Naming any pg_stat_statements setting makes CNPG load the extension:
+      # calls and time for each kind of query.
+      pg_stat_statements.track: top
