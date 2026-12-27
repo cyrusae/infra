@@ -9,6 +9,10 @@ ACCESS:
   add   also add new things, but not change or remove what's already there
   edit  also change things and move them to Zotero's Trash
 Nothing at any level deletes permanently.
+
+SEARCH_BY_MEANING:
+  off  no search index: nothing is built, and the tools that use it aren't offered
+  on   build the index and keep it up to date. Heavy work, above all the first time
 """
 
 import asyncio
@@ -112,6 +116,9 @@ EDIT = {
     },
 }
 
+# These need the search index.
+INDEX_TOOLS = {"zotero_semantic_search", "zotero_get_search_database_status"}
+
 # Left out at every level:
 #   zotero_delete_annotation: permanent.
 #   zotero_switch_library, zotero_list_libraries, zotero_copy_items_between_libraries:
@@ -122,7 +129,7 @@ EDIT = {
 #     the Zotero app on the same machine.
 #   search, fetch: ChatGPT's connector.
 LEVELS = {
-    "read": READ,
+    "read": {**READ},
     "add": {**READ, **ADD},
     "edit": {**READ, **ADD, **EDIT},
 }
@@ -223,8 +230,16 @@ class Guard(Middleware):
         return await call_next(context)
 
 
-def write_search_config(path: Path) -> None:
-    """Search settings. zotero-mcp keeps its place in the same file, so merge."""
+def write_search_config(path: Path, index: bool) -> None:
+    """Search settings. zotero-mcp keeps its place in the same file, so merge.
+
+    Without an index there must be no file. zotero-mcp takes it as a sign that
+    there is one: ordinary search falls back to it when it finds nothing, which
+    loads the model. The file outlives the pod, so remove an old one.
+    """
+    if not index:
+        path.unlink(missing_ok=True)
+        return
     try:
         config = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -246,8 +261,17 @@ def main() -> None:
     access = os.environ.get("ACCESS", "read")
     if access not in LEVELS:
         raise SystemExit(f"ACCESS must be one of {', '.join(LEVELS)}, not {access!r}")
+    # Quoted in the YAML: a bare off or on would arrive as "false" or "true".
+    by_meaning = os.environ.get("SEARCH_BY_MEANING", "off")
+    if by_meaning not in ("off", "on"):
+        raise SystemExit(f"SEARCH_BY_MEANING must be off or on, not {by_meaning!r}")
+    index = by_meaning == "on"
+    if not index:
+        for tool in INDEX_TOOLS:
+            for level in LEVELS.values():
+                level.pop(tool, None)
     hosts = os.environ["PAPER_HOSTS"].lower().split()
-    write_search_config(Path.home() / ".config/zotero-mcp/config.json")
+    write_search_config(Path.home() / ".config/zotero-mcp/config.json", index)
 
     from zotero_mcp._http_auth import configure_http_auth
     from zotero_mcp.server import mcp
@@ -263,7 +287,10 @@ def main() -> None:
     async def healthz(_request):
         return PlainTextResponse("ok")
 
-    print(f"ACCESS={access}: {len(LEVELS[access])} tools", flush=True)
+    print(
+        f"ACCESS={access} SEARCH_BY_MEANING={by_meaning}: {len(LEVELS[access])} tools",
+        flush=True,
+    )
     if gone := set(LEVELS[access]) - known:
         print(f"listed here but not in this zotero-mcp: {sorted(gone)}", flush=True)
     mcp.run(

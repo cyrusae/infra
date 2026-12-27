@@ -12,8 +12,7 @@ metadata:
     # Restart when the Secret changes.
     reloader.stakater.com/auto: "true"
 spec:
-  # Never more than 1: only one copy may write the search index. Recreate,
-  # because only one pod can hold the volume.
+  # Never more than 1, and Recreate, because only one pod can hold the volume.
   replicas: 1
   strategy:
     type: Recreate
@@ -43,8 +42,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: zotero-mcp
-          # "all" and not "core": core is a tenth of the size, but can't search
-          # by meaning, make highlights, or show a page as a picture.
+          # "all" and not "core": core is a tenth of the size, but can't make
+          # highlights, show a page as a picture, or search by meaning.
           image: ghcr.io/54yyyu/zotero-mcp:0.18.0-all@sha256:b69c8060dfa458cd22031973e71b54c470f652c969a3a8f092c2dc91bb95279e
           imagePullPolicy: IfNotPresent
           command: [python, /serve/serve.py]
@@ -53,6 +52,11 @@ spec:
             # change". Anything but read also needs a Zotero key that can write.
             - name: ACCESS
               value: add
+            # "on" builds a search index, which is heavy CPU and memory work. Keep it
+            # "off" on Babbage, which crashed on Dec 27, 2026 while this was
+            # indexing: README.md, "Search by meaning is off". Keep the quotes.
+            - name: SEARCH_BY_MEANING
+              value: "off"
             # Sites it may download a paper from, subdomains included. DOIs, arXiv
             # IDs, ISBNs and BibTeX work whatever is listed here.
             - name: PAPER_HOSTS
@@ -81,9 +85,9 @@ spec:
                   key: auth-token
             - name: ZOTERO_LIBRARY_TYPE
               value: user
-            # Matches the CPU limit.
+            # Only used when SEARCH_BY_MEANING is on. No more than the CPU limit.
             - name: ZOTERO_ONNX_THREADS
-              value: "2"
+              value: "1"
             - name: HOME
               value: /home/app
             - name: PYTHONUNBUFFERED
@@ -98,9 +102,10 @@ spec:
             requests:
               cpu: 50m
               memory: 384Mi
+            # Low on purpose, as a second guard for Babbage.
             limits:
-              cpu: "2"
-              memory: 2Gi
+              cpu: 500m
+              memory: 1Gi
           # serve.py only answers to its own hostname, probes included.
           startupProbe:
             httpGet: &healthz
