@@ -12,7 +12,7 @@ spec:
   # to Zotero. Recreate, not RollingUpdate: RWO Longhorn volume (see grobid).
   # 0 until the laptop's data has been copied in (README "Moving over"):
   # started on an empty volume, it would rebuild every book as a new file.
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
