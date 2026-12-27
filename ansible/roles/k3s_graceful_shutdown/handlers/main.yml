@@ -1,0 +1,15 @@
+---
+# Handlers run in this order. logind must drop the 30 s cap before the kubelet
+# starts and checks it. Reload, not restart: a restart can drop login sessions.
+- name: Reload systemd-logind
+  ansible.builtin.systemd:
+    name: systemd-logind
+    state: reloaded
+  become: true
+
+# Agents run k3s-agent; Babbage and [k3s_control] run k3s.
+- name: Restart k3s for graceful shutdown
+  ansible.builtin.systemd:
+    name: "{{ 'k3s-agent' if inventory_hostname in groups['k3s_agents'] | default([]) else 'k3s' }}"
+    state: restarted
+  become: true

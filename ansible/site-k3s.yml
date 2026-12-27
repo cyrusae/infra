@@ -176,3 +176,28 @@
 
   roles:
     - k3s_registry
+
+# -------------------------------------------------------
+# Play 7: Graceful node shutdown
+# Stops pods in order (workloads, Longhorn, system) before a node powers off
+# or reboots. A change restarts k3s on that node. Just this play, on Babbage:
+#   ansible-playbook -i inventory/hosts.ini site-k3s.yml --limit babbage --tags k3s_graceful_shutdown --ask-vault-pass
+# -------------------------------------------------------
+- name: Graceful shutdown on every k3s node
+  hosts: babbage:k3s_control:k3s_agents
+  gather_facts: false
+  tags: k3s_graceful_shutdown
+  serial: 1   # one k3s restart at a time
+
+  # A restart with a stale etcd member can hang k3s, so check first.
+  pre_tasks:
+    - name: Run the etcd membership pre-flight
+      ansible.builtin.include_role:
+        name: k3s_primary
+        tasks_from: etcd_preflight
+        apply:
+          tags: k3s_graceful_shutdown
+      when: inventory_hostname == k3s_primary_host
+
+  roles:
+    - k3s_graceful_shutdown

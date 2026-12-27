@@ -1,0 +1,18 @@
+---
+# roles/k3s_graceful_shutdown/defaults/main.yml
+# Seconds each group of pods gets to stop, lowest priority first. A pod falls
+# in the group with the highest `priority` that isn't above its own. The
+# kubelet moves on early once a group is empty, so these are ceilings.
+#
+# Keep the total (240) well inside the UPS budget: Notion, Tool index > NUT.
+k3s_graceful_shutdown_periods:
+  # Ordinary workloads: everything with no priority class. They hold the
+  # Longhorn volumes, so they must be gone before Longhorn stops.
+  - priority: 0
+    seconds: 150
+  # longhorn-critical (check: kubectl get priorityclass)
+  - priority: 1000000000
+    seconds: 60
+  # system-cluster-critical and system-node-critical (CoreDNS and friends)
+  - priority: 2000000000
+    seconds: 30
