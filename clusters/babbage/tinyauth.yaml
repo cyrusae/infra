@@ -1,0 +1,20 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tinyauth
+  namespace: flux-system
+spec:
+  # The SealedSecret CRD and controller come from here.
+  dependsOn:
+    - name: sealed-secrets
+  interval: 10m
+  path: ./apps/tinyauth
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # On, like tempo.yaml: everything here is Flux-made, and there's no volume
+  # to lose (sessions are on an emptyDir).
+  prune: true
+  wait: true
+  timeout: 5m

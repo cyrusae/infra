@@ -6,8 +6,9 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    # <namespace>-<middleware name>@kubernetescrd
-    traefik.ingress.kubernetes.io/router.middlewares: longhorn-system-longhorn-ui-basic-auth@kubernetescrd
+    # Cookie login from apps/tinyauth (<namespace>-<middleware name>@kubernetescrd).
+    # Was basic auth until Dec 27; Safari re-prompted on every websocket.
+    traefik.ingress.kubernetes.io/router.middlewares: tinyauth-forward-auth@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:

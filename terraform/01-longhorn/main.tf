@@ -43,11 +43,10 @@ resource "helm_release" "longhorn" {
     value = tostring(var.create_default_disk_labeled_nodes)
   },
 
-  # The chart's own Ingress stays off. The UI's Ingress, its basic-auth
-  # Middleware and the sealed password live together in Flux, in
-  # infrastructure/longhorn-ui/. This only turns off the chart's Ingress;
-  # the longhorn-frontend Service is still created and is what that Ingress
-  # points at.
+  # The chart's own Ingress stays off. The UI's Ingress lives in Flux, in
+  # infrastructure/longhorn-ui/, and its login in apps/tinyauth. This only
+  # turns off the chart's Ingress; the longhorn-frontend Service is still
+  # created and is what that Ingress points at.
   {
     name  = "ingress.enabled"
     value = "false"

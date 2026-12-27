@@ -1,0 +1,14 @@
+---
+# Put a cookie login in front of any Ingress with this annotation:
+#   traefik.ingress.kubernetes.io/router.middlewares: tinyauth-forward-auth@kubernetescrd
+# Traefik asks tinyauth about every request. No valid session cookie: a
+# browser is sent to auth.dawnfire.casa, anything else gets a 401.
+# Unlike basic auth, the cookie also rides along on websockets in Safari,
+# which is why this exists (see README.md).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: forward-auth
+spec:
+  forwardAuth:
+    address: http://tinyauth.tinyauth.svc.cluster.local:3000/api/auth/traefik

@@ -9,12 +9,9 @@ kind: Kustomization
 namespace: longhorn-system
 
 resources:
-  - middleware.yaml
+  # The login itself lives in apps/tinyauth; clusters/babbage/longhorn-ui.yaml
+  # depends on it, so this Ingress never goes up without it.
   - ingress.yaml
-  # Sealed on Ariel, see README.md. Listed before the file exists on purpose:
-  # until it's committed, the Flux build fails and nothing here is applied,
-  # so the UI can't go up without its login.
-  - longhorn-ui-basic-auth.sealed.yaml
 
 labels:
   - includeSelectors: false

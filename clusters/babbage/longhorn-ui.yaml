@@ -5,9 +5,10 @@ metadata:
   name: longhorn-ui
   namespace: flux-system
 spec:
-  # The SealedSecret CRD and controller come from here.
+  # The Ingress points at tinyauth's forward-auth Middleware. Waiting for a
+  # healthy tinyauth keeps the UI from ever being routed without a login.
   dependsOn:
-    - name: sealed-secrets
+    - name: tinyauth
   interval: 10m
   path: ./infrastructure/longhorn-ui
   sourceRef:
