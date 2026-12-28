@@ -71,6 +71,10 @@ recovers on its own, but noisy).
 
 ## Cloudflare side (by hand, not in this repo)
 
+The tunnel, its hostname rules and the hostname Access applications are meant to
+move into [terraform/cloudflare](../../terraform/cloudflare/README.md). Its status
+line says whether that has happened. The portal stays by hand.
+
 - Tunnel routes for `mcp-grafana.dawnfire.casa` and `mcp-k8s.dawnfire.casa` to
   Traefik, with Access required.
 - One self-hosted Access application per hostname, each with a Service Auth
