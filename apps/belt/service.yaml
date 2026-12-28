@@ -1,0 +1,14 @@
+---
+# In-cluster only. The approval bot posts taps here; agents reach belt with
+# `kubectl -n belt port-forward svc/belt 8000` (README "Reaching it").
+apiVersion: v1
+kind: Service
+metadata:
+  name: belt
+spec:
+  selector:
+    app.kubernetes.io/name: belt
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

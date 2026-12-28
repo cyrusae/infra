@@ -1,6 +1,8 @@
-# belt's database
+# belt
 
-This folder is belt's production namespace. For now it holds only the database: a Postgres 19 that belt will use once it moves here from Ariel. The app's own manifests join this folder when that happens.
+This folder is belt's production namespace: the service, and the Postgres 19 database it uses. belt sends requests to model APIs under a person's approval and keeps what was asked and answered. Source: the `belt` repo; its README lists the routes.
+
+The dev copy (`belt-dev`, beside `rtfc-dev`) is deployed from belt's own repo with Skaffold and isn't in this folder.
 
 In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 
@@ -22,6 +24,10 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `backup.yaml` | a nightly dump at 3:15 AM and the 20Gi volume it lands on | a way back from a mistake; keeps 7 |
 | `monitoring.yaml` | metrics and two alerts | tells you on Discord when the database is down or a dump is missed |
 | `dumps-shell.yaml` | nothing; you apply it by hand | a throwaway pod for restoring a dump |
+| `deployment.yaml`, `service.yaml` | belt itself, one pod, reachable only inside the cluster | brings the schema up to date before it starts |
+| `belt-secrets.sealed.yaml` | the Secret `belt-secrets` | the two tokens shared with the approval bot, and the API keys |
+| `networkpolicy.yaml` | limits on belt's pods | in from the bot only; out to DNS, the database, the bot, telemetry and HTTPS |
+| `prometheusrule.yaml` | four alerts from belt's own metrics | down, can't reach its database, a lot waiting on you, a batch overdue |
 
 From `database.yaml`, CNPG makes the rest:
 
@@ -40,7 +46,73 @@ From `database.yaml`, CNPG makes the rest:
 
   You never set or seal a password for this database.
 
-## First install
+## The service
+
+### Releasing
+
+From a clean checkout of the belt commit to release:
+
+```sh
+TAG=$(git rev-parse --short HEAD)
+docker buildx build --builder babbage --platform linux/amd64 \
+  -t registry.dawnfire.casa/belt:$TAG --push .
+```
+
+Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod applies any new migrations before the service starts; if one fails, the old pod keeps serving.
+
+### Secrets
+
+`belt-secrets` holds four values:
+
+| Key | What it is |
+|---|---|
+| `BELT_BOT_TOKEN` | what belt sends to the approval bot. Must equal rtfc's `RTFC_TOKEN_BELT` |
+| `BELT_TAP_TOKEN` | what the bot sends to belt with a tap. Must equal rtfc's `RTFC_TAP_TOKEN_BELT` |
+| `OPENROUTER_API_KEY` | belt's key for OpenRouter. Keep a credit limit on it at OpenRouter: that limit is the floor under belt's own checks |
+| `ANTHROPIC_API_KEY` | not used yet |
+
+To make the whole secret, with two new random tokens and the keys from belt's `.env` (nothing is printed). From the infra repo root:
+
+```sh
+{ printf 'BELT_BOT_TOKEN=%s\nBELT_TAP_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)"
+  grep -E '^(OPENROUTER_API_KEY|ANTHROPIC_API_KEY)=' ../belt/.env | awk -F= '!seen[$1]++'; } \
+  | kubectl create secret generic belt-secrets -n belt --from-env-file=/dev/stdin --dry-run=client -o yaml \
+  | kubeseal --format yaml > apps/belt/belt-secrets.sealed.yaml
+```
+
+If a key in `.env` is written with quotes around it, take them off first: they would be sealed as part of the value.
+
+The two tokens then have to reach rtfc. Once this folder has been applied and the Secret exists on the cluster, copy them into rtfc's sealed file without printing them:
+
+```sh
+for pair in BELT_BOT_TOKEN:RTFC_TOKEN_BELT BELT_TAP_TOKEN:RTFC_TAP_TOKEN_BELT; do
+  kubectl -n belt get secret belt-secrets -o jsonpath="{.data.${pair%%:*}}" | base64 -d \
+    | kubectl create secret generic rtfc-tokens -n rtfc --from-file="${pair##*:}"=/dev/stdin --dry-run=client -o yaml \
+    | kubeseal --format yaml --merge-into apps/rtfc/rtfc-tokens.sealed.yaml
+done
+```
+
+Commit and merge; Reloader restarts rtfc. To change one value later, merge just that key (`--merge-into`), as in `apps/xteiro/README.md`.
+
+### Reaching it
+
+belt has no address outside the cluster. From a machine with `kubectl`:
+
+```sh
+kubectl -n belt port-forward svc/belt 8000:8000
+```
+
+Agents then use `http://localhost:8000` with their own belt token. To make a token, or run any other belt command against production's data:
+
+```sh
+kubectl -n belt exec deploy/belt -c belt -- python -m belt.clients add <name> --write --project <project>
+```
+
+### Telemetry
+
+belt follows `components/otel`: traces and metrics as `job="belt"`, logs as JSON on stdout. A tap shows as one trace from rtfc into belt and back. Nothing in a prompt, an answer or a card goes on a span or a metric.
+
+## First install of the database
 
 1. **Label Babbage.** The database only runs on nodes labelled as storage nodes, and Babbage doesn't have the label yet. PR #52 sets the same label from Ansible later; doing it by hand first is harmless.
 
@@ -65,7 +137,7 @@ From `database.yaml`, CNPG makes the rest:
 
 ## Moving belt's data from Ariel
 
-Do this when belt itself is about to run here. Until then belt on Ariel keeps using its own database, and anything it writes after the copy is not in the copy.
+Done on 2026-12-27: all 35 tables matched row for row, and belt on Ariel was stopped first. The steps are kept for the record, and for doing it again from a later dump.
 
 1. Stop belt on Ariel.
 2. From the belt checkout, bring its schema up to date and dump it:
@@ -145,6 +217,6 @@ Then `kubectl -n belt delete pod dumps-shell`.
 
 ## Not here yet
 
-- **The dev database (`belt-dev`).** The plan has one, kept between sessions. Today belt's `skaffold.yaml` deploys the `belt-dev` namespace itself, so Ctrl-C on `skaffold dev` deletes the namespace, and it would take the database with it. belt has to stop owning that namespace first.
+- **An address outside the cluster.** Agents reach belt through a port-forward. An ingress would need its own decision about who may call it.
 - **Barman**, until Garage exists. Adding it later is a new block in `database.yaml` and doesn't touch the data.
 - **A second instance**, until Turing is a node. Then set `instances: 2` and `enablePDB: true`.

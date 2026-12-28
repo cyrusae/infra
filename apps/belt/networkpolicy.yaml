@@ -1,0 +1,73 @@
+---
+# What belt's own pods may talk to. Scoped to the app's pods by label, so the
+# database pod in this namespace, which the CNPG operator must reach, is
+# untouched. The same policy runs on belt-dev (belt repo, k8s/networkpolicy.yaml),
+# where it was tested.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: belt
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: belt
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Only the approval bot calls belt from inside the cluster (taps). A
+    # port-forward arrives inside the pod and isn't affected.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: rtfc
+      ports:
+        - port: 8000
+          protocol: TCP
+  egress:
+    - to:  # DNS
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:  # its database, in this namespace
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: belt-db
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:  # the approval bot
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: rtfc
+      ports:
+        - port: 8000
+          protocol: TCP
+    - to:  # telemetry
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alloy
+      ports:
+        - port: 4318
+          protocol: TCP
+    - to:  # model providers, over HTTPS, and nothing on the home network
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP

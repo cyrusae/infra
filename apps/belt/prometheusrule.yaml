@@ -1,0 +1,66 @@
+---
+# Alerts from belt's own OTLP metrics (belt repo, src/belt/telemetry.py). The
+# database has its own rules in monitoring.yaml. The release label is what
+# kube-prometheus-stack's ruleSelector matches; the environment filter keeps the
+# Skaffold copy (belt-dev) from paging anyone.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: belt
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.belt
+      rules:
+        - alert: BeltNotReporting
+          # belt reports this gauge every minute whether or not it is busy, so
+          # its absence means "not running" or "telemetry isn't arriving".
+          expr: absent(belt_database_reachable{job="belt",deployment_environment_name="prod"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: belt has reported nothing for 15 minutes
+            description: >-
+              Either belt is down or its metrics aren't reaching Prometheus. While
+              it is down, agents can't submit or run anything, taps on cards go
+              nowhere, and a batch at the provider isn't collected. Look at
+              `kubectl -n belt get pods` and `kubectl -n belt logs deploy/belt`.
+        - alert: BeltCannotReachDatabase
+          expr: max(belt_database_reachable{job="belt",deployment_environment_name="prod"}) == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: belt has not been able to query its database for 10 minutes
+            description: >-
+              belt is running but can't record or approve anything. BeltDbDown
+              says whether Postgres itself is down; if it isn't, look at belt's
+              log for the connection error.
+        - alert: BeltLotWaitingOnYou
+          # belt pauses a lot after repeated failures and asks on Discord. The
+          # question never expires, so this is the reminder.
+          expr: max(belt_lots_paused{job="belt",deployment_environment_name="prod"}) > 0
+          for: 6h
+          labels:
+            severity: info
+          annotations:
+            summary: A belt lot has been paused for six hours with no answer
+            description: >-
+              {{ $value }} lot(s) are paused. Each has a card in the approvals
+              channel with Resume, Keep paused and Halt. If no card is there,
+              the bot was down when belt asked: have an agent call belt's
+              ask-again for that lot.
+        - alert: BeltBatchOverdue
+          # Providers promise a batch within 24 hours.
+          expr: max(belt_batches_out{job="belt",deployment_environment_name="prod"}) > 0
+          for: 26h
+          labels:
+            severity: warning
+          annotations:
+            summary: belt has had a batch out for over 26 hours
+            description: >-
+              A batch should have finished or expired by now. The money set
+              aside for it stays set aside until belt collects it. Look at the
+              run's note (`GET /runs/<id>`) for why belt stopped asking.
