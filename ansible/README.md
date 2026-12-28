@@ -108,7 +108,7 @@ Each node patches itself once a day, so the ordinary part of an apt list never n
 | k3s, a new Ubuntu release, a Postgres major | you, on purpose | `ops-k3s-upgrade.yml`; the others by hand |
 
 - **Restarts:** after a library update, Ubuntu restarts the services that use it, for a few seconds each. k3s is excluded, because a restart on Babbage takes the Kubernetes API down.
-- **Reboots:** nothing in that list reboots a node. A new kernel waits until you do, with `ops-reboot.yml`. The `NodeRebootRequired` alert says so in Discord after 3 days (`terraform/08-prometheus-grafana`).
+- **Reboots:** the daily run never reboots a node, so a new kernel waits for one (`ops-reboot.yml`). After 3 days of waiting, the `NodeRebootRequired` alert says so in Discord (`terraform/08-prometheus-grafana`).
 
 Just this part, on every node:
 
