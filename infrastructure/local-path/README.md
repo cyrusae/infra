@@ -21,12 +21,37 @@ replaces it:
 | | k3s's copy | This one |
 |---|---|---|
 | Default class | yes | **no** (`longhorn-bulk` is, `terraform/02-storage-classes`) |
-| Where volumes live | `/var/lib/rancher/k3s/storage` (OS disk) | per node, from `nodePathMap`: Babbage's `/mnt/storage/local-path` (the 1 TB data disk) |
+| Where volumes live | `/var/lib/rancher/k3s/storage` (OS disk) | per node, from `nodePathMap`: Babbage's `/mnt/storage/local-path` (the 1 TB data disk), Turing's `/mnt/media/local-path` (the 8 TB) |
 | Laptops | anywhere | refused: no entry in `nodePathMap`, and the class only allows nodes labelled `dawnfire.casa/storage=true` |
+| New volume while a drive is missing | made on the OS disk | refused: the setup script needs a marker file that Ansible writes only on the mounted drive |
+| Existing volume while a drive is missing | empty folder on the OS disk | pod doesn't start: volume type `local`, which Kubernetes never creates |
 | Version | whatever k3s bundles | pinned tag (`gitrepository.yaml`), bumped by Renovate |
 
 The class keeps the name `local-path`, so Ollama's PVC (`terraform/16-ollama`)
 doesn't change.
+
+## Missing drives
+
+Turing's drives are mounted `nofail`, so Turing boots even if one is missing.
+Without these guards, local-path would then quietly use the SSD, because the
+provisioner creates folders itself: its helper pod mounts the parent folder as
+`DirectoryOrCreate` and runs `mkdir -p` (provisioner.go, v0.0.39), and the
+chart's default volume type, `hostPath`, mounts each volume the same way.
+
+1. **A marker file.** `ansible/tasks/local_path_dirs.yml` (from the k3s roles,
+   driven by `local_path_dirs` in host_vars) checks the drive is mounted, then
+   creates the folder with `.dawnfire-local-path` inside.
+2. **A setup script that checks for it.** `configmap.setup` in
+   `helmrelease.yaml` refuses to create a volume whose parent folder has no
+   marker. A folder made on the OS disk while the drive was missing has none,
+   so creating the volume fails with a message saying so.
+3. **Volume type `local`.** Kubernetes' local volumes need their path to
+   exist, so if a drive is missing after a reboot, a volume's pod fails to
+   start instead of writing into an empty folder on the OS disk.
+
+Babbage gets the same treatment, though its `/mnt/storage` isn't `nofail`.
+Longhorn needs none of this: it keeps an ID file in each disk folder and marks
+a disk not ready without it.
 
 **What goes here:** only data you can re-download or rebuild. A `local-path`
 volume lives on one node's disk, with no second copy, no Longhorn snapshots and
@@ -58,11 +83,13 @@ two defaults.
 
    The config file changes, so the role restarts k3s on Babbage: a short outage
    for the whole cluster while Babbage is the only server. On restart k3s
-   uninstalls the disabled addon. Check:
+   uninstalls the disabled addon. The same run creates
+   `/mnt/storage/local-path` and its marker file. Check:
 
    ```bash
    kubectl get storageclass                                   # no local-path
    kubectl -n kube-system get deploy local-path-provisioner   # NotFound
+   ssh babbage cat /mnt/storage/local-path/.dawnfire-local-path
    ```
 
 2. **Make `longhorn-bulk` the default.**
@@ -86,7 +113,8 @@ two defaults.
 
 4. **Optional smoke test:** a 1 Gi PVC on `local-path` with a pod that writes a
    file. Its folder should appear under `/mnt/storage/local-path/` on Babbage,
-   and deleting the PVC should remove it.
+   `kubectl get pv` should show it as a `local` volume pinned to Babbage, and
+   deleting the PVC should remove the folder.
 
 **If step 3 goes wrong:** put `suspend: true` back. To return to k3s's copy,
 remove `local-storage` from the `disable` lists and rerun step 1; k3s then
@@ -94,11 +122,15 @@ reinstalls it, default annotation and all.
 
 ## Adding a node
 
-Add it to `nodePathMap` in `helmrelease.yaml`, and make sure it carries
-`dawnfire.casa/storage=true` (its Ansible host_vars). For Turing, wait until
-there's a mount check like `ansible/tasks/longhorn_disks.yml` has: its drives
-are mounted `nofail`, so if the 8 TB were missing, a folder on `/mnt/media`
-would quietly be on the SSD instead.
+Three places, all with the same path:
+
+1. `nodePathMap` in `helmrelease.yaml`.
+2. `local_path_dirs` in the node's Ansible host_vars (path and the drive's
+   mount point).
+3. `dawnfire.casa/storage: "true"` in the node's `k3s_node_labels`.
+
+Then run `site-k3s.yml --limit <node>`. Turing is already listed in all three;
+its folder and marker appear the first time that runs after it joins.
 
 ## Upgrading
 

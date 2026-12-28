@@ -1,0 +1,80 @@
+---
+# tasks/local_path_dirs.yml
+#
+# Prepares the folders local-path-provisioner keeps volumes in, listed in a
+# node's host_vars, e.g. Babbage's:
+#
+#   local_path_dirs:
+#     - path: /mnt/storage/local-path   # must match nodePathMap in
+#       mount: /mnt/storage             # infrastructure/local-path/helmrelease.yaml
+#
+# Included by k3s_primary, k3s_secondary and k3s_agent after the node is Ready.
+# Nodes without local_path_dirs skip it (laptops have no local-path storage).
+#
+# Why a marker file: local-path-provisioner creates folders itself, from a
+# helper pod that mounts the parent folder as DirectoryOrCreate and runs
+# mkdir -p (provisioner.go, v0.0.39). If a drive mounted nofail is missing,
+# that would quietly create the folder on the OS disk. So this task writes
+# MARKER inside the folder, and only after confirming the drive is mounted;
+# the provisioner's setup script (helmrelease.yaml, configmap.setup) refuses
+# to create a volume in a folder without it. A folder made on the OS disk while
+# the drive was missing has no marker, so volume creation fails loudly.
+#
+# Existing volumes are covered separately: the StorageClass uses volume type
+# "local", which Kubernetes won't create when missing, so a volume's pod fails
+# to start instead of writing to an empty folder on the OS disk.
+#
+# Keep the marker's name in step with helmrelease.yaml.
+
+- name: Check local_path_dirs entries
+  ansible.builtin.assert:
+    that:
+      - item.path is defined and item.path is match('^/.+')
+      - item.mount is defined and item.mount is match('^/.+')
+      - item.path.startswith(item.mount | regex_replace('/+$', '') ~ '/')
+    fail_msg: >-
+      local_path_dirs entry {{ item }} on {{ inventory_hostname }} needs an
+      absolute mount and a path inside it.
+    quiet: true
+  loop: "{{ local_path_dirs | default([]) }}"
+  loop_control:
+    label: "{{ item.path | default('?') }}"
+
+- name: Confirm each local-path drive is mounted
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --output, TARGET, --mountpoint, "{{ item.mount }}"]
+  register: local_path_dirs_mounts
+  changed_when: false
+  failed_when: >-
+    local_path_dirs_mounts.rc != 0 or (local_path_dirs_mounts.stdout | trim | length == 0)
+  loop: "{{ local_path_dirs | default([]) }}"
+  loop_control:
+    label: "{{ item.mount }}"
+
+- name: Create each local-path folder
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  loop: "{{ local_path_dirs | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Mark each local-path folder as being on its real drive
+  ansible.builtin.copy:
+    dest: "{{ item.path }}/.dawnfire-local-path"
+    content: |
+      This folder is on the drive mounted at {{ item.mount }}.
+      Written by ansible/tasks/local_path_dirs.yml after checking the mount.
+      local-path-provisioner's setup script refuses to create volumes in a
+      folder without this file (infrastructure/local-path/helmrelease.yaml).
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  loop: "{{ local_path_dirs | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"

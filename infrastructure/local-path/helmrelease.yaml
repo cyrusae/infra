@@ -45,6 +45,13 @@ spec:
       # NOT the default. longhorn-bulk is (terraform/02-storage-classes), so a
       # chart that names no class gets an ordinary Longhorn volume.
       defaultClass: false
+      # "local" instead of the chart's default "hostPath". A hostPath volume is
+      # mounted DirectoryOrCreate (provisioner.go, v0.0.39), so if a node came
+      # up without its drive, an existing volume's pod would quietly get an
+      # empty folder on the OS disk. Kubernetes' local volumes never create
+      # their path: the pod fails to start instead, which is the loud failure
+      # we want. The provisioner still pins each volume to its node.
+      defaultVolumeType: local
       # Data here is meant to be re-downloadable; deleting the PVC deletes it.
       reclaimPolicy: Delete
       volumeBindingMode: WaitForFirstConsumer
@@ -61,15 +68,42 @@ spec:
 
     # Where volumes live, per node. No DEFAULT_PATH_FOR_NON_LISTED_NODES entry
     # on purpose: the provisioner then refuses to make a volume on any node not
-    # listed here (laptops), instead of writing to their OS disks.
+    # listed here (laptops), instead of writing to their OS disks. Helm
+    # replaces lists, so this also drops the chart's default catch-all entry.
     #   babbage: /mnt/storage is the 1 TB data disk (a WD Blue HDD).
-    # Turing is left out until it has a mount guard like longhorn_disks.yml's:
-    # its drives are mounted nofail, so a missing 8 TB would leave this folder
-    # on the SSD. When adding it, use a folder on /mnt/media.
+    #   turing:  the 8 TB, next to Longhorn's folder. Mounted nofail; the
+    #            marker check below is what keeps a missing drive from
+    #            putting volumes on the SSD.
+    # Each path must also be in that node's local_path_dirs (Ansible
+    # host_vars), which creates the folder and its marker file.
     nodePathMap:
       - node: babbage
         paths:
           - /mnt/storage/local-path
+      - node: turing
+        paths:
+          - /mnt/media/local-path
+
+    configmap:
+      # Runs in the helper pod before each new volume. VOL_DIR is the new
+      # volume's folder; its parent is the nodePathMap path above. Ansible
+      # (ansible/tasks/local_path_dirs.yml) writes .dawnfire-local-path there
+      # only after confirming the drive is mounted. If the drive is missing,
+      # the helper pod's DirectoryOrCreate mount makes an empty parent folder
+      # on the OS disk, with no marker, and this refuses instead of mkdir'ing
+      # into it. Keep the marker name in step with that task.
+      setup: |-
+        set -eu
+        parent="$(dirname "$VOL_DIR")"
+        if [ ! -f "$parent/.dawnfire-local-path" ]; then
+          echo "refusing to create $VOL_DIR: $parent has no .dawnfire-local-path marker, so its drive may not be mounted. Run site-k3s.yml for this node (ansible/tasks/local_path_dirs.yml)." >&2
+          exit 1
+        fi
+        mkdir -m 0777 -p "$VOL_DIR"
+      # The chart's default, written out so both scripts are visible here.
+      teardown: |-
+        set -eu
+        rm -rf "$VOL_DIR"
 
     resources:
       requests:

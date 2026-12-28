@@ -17,3 +17,9 @@ network_wired_interface: enp3s0
 k3s_node_labels:
   topology.kubernetes.io/zone: "desk"
   dawnfire.casa/storage: "true"
+
+# local-path-provisioner's folder (ansible/tasks/local_path_dirs.yml). Must
+# match nodePathMap in infrastructure/local-path/helmrelease.yaml.
+local_path_dirs:
+  - path: /mnt/storage/local-path
+    mount: /mnt/storage

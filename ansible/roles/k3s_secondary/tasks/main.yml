@@ -76,6 +76,9 @@
 - name: Add Longhorn disks from host_vars (storage nodes only)
   ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/longhorn_disks.yml"
 
+- name: Prepare local-path folders from host_vars (storage nodes only)
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/local_path_dirs.yml"
+
 - name: Verify K3s config was applied (check for kebab-case warnings)
   ansible.builtin.command: journalctl -u k3s --no-pager -n 50
   become: true
