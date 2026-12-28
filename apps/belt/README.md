@@ -126,6 +126,8 @@ Why the second is sound, and what it costs:
 - A token that is present must be valid. There is no falling back from a bad sign-in to "it's the home network".
 - **The cost: anything on the home Wi-Fi or the tailnet can press the stop buttons.** A guest's phone or a compromised gadget included. The buttons only stop things, which is why this was judged acceptable (Cyrus, 2026-12-27). Set `BELT_PANEL_TRUST_DIRECT` to `"off"` on the Deployment to require Access everywhere; at home the page then needs Pi-hole to forward this one name upstream.
 
+> **Before exposing Traefik to the internet any other way, turn this off.** "No Cloudflare headers" is taken as proof that a request came from the home network. That is true only while the Cloudflare tunnel is the one way in from outside. A port forward on the router, a second tunnel or proxy without Access, Tailscale Funnel, or anything else that lets the internet reach Traefik directly would arrive with no Cloudflare headers and be let in with no login. Set `BELT_PANEL_TRUST_DIRECT` to `"off"` first.
+
 There is no tinyauth on this Ingress.
 
 Also:

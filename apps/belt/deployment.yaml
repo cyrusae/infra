@@ -87,7 +87,9 @@ spec:
             # from the home network or the tailnet (Traefik's address is private,
             # and the tunnel refuses what Access has not signed). Those are let in
             # with no sign-in: being on the network is the login. Set to "off" to
-            # require Access everywhere.
+            # require Access everywhere, and do so BEFORE letting the internet
+            # reach Traefik by any route other than the Cloudflare tunnel (a port
+            # forward, another proxy, Funnel): those would be let in too.
             - name: BELT_PANEL_TRUST_DIRECT
               value: "on"
           envFrom:
