@@ -2,7 +2,7 @@
 
 > Go big and stay home.
 
-Ansible/Terraform infrastructure.
+Ansible/Terraform/Flux/k3s infrastructure.
 
 ## Ansible
 
