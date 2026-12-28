@@ -2,21 +2,21 @@
 
 Deploys Traefik as the cluster ingress controller via Helm.
 
-**Apply order:** Layer 3, step 5 (final layer 3 step). After `../cert-manager/`.  
+**Apply order:** Layer 3, step 5 (final layer 3 step). After `../05-cert-manager/`.  
 **Depends on:** MetalLB (for LoadBalancer IP) and cert-manager (ClusterIssuers must exist before certs can issue).
 
 ---
 
 ## K3s Built-in Traefik
 
-K3s ships with its own Traefik instance. We manage Traefik ourselves for version control and configuration ownership. **Disable the K3s built-in in Ansible `layer2-k3s`** by including in `/etc/rancher/k3s/config.yaml`:
+K3s ships with its own Traefik instance. We manage Traefik ourselves for version control and configuration ownership. The Ansible templates for `/etc/rancher/k3s/config.yaml` (`roles/k3s_primary` and `roles/k3s_secondary`) **disable the K3s built-in**:
 
 ```yaml
 disable:
   - traefik
 ```
 
-If you forget this, two Traefik instances will compete for port 80/443 and you'll get phantom port conflicts.
+Without that line, two Traefik instances will compete for port 80/443 and you'll get phantom port conflicts.
 
 ---
 
@@ -26,7 +26,7 @@ Traefik gets `192.168.4.240` (first MetalLB IP) as a stable LoadBalancer IP. All
 
 Port layout:
 
-- `:80` — HTTP, immediately redirects to HTTPS via `redirect-to-https` middleware
+- `:80` — HTTP, redirects to HTTPS for every site, set on the entry point itself (`ports.web.http.redirections` in `main.tf`)
 - `:443` — HTTPS, TLS terminated by Traefik using cert-manager certificates
 
 ---
@@ -34,7 +34,7 @@ Port layout:
 ## Apply
 
 ```bash
-terraform init
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
 terraform plan
 terraform apply
 ```
@@ -48,9 +48,9 @@ kubectl get svc -n traefik
 
 ---
 
-## Using the Redirect Middleware
+## The Redirect Middleware
 
-The `redirect-to-https` Middleware is created in the `traefik` namespace. Reference it from any Ingress:
+This module also creates a `redirect-to-https` Middleware in the `traefik` namespace. A new Ingress doesn't need it, because the entry point already redirects. Several existing ones still reference it, so don't remove it:
 
 ```yaml
 annotations:

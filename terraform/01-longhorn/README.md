@@ -3,15 +3,15 @@
 Deploys Longhorn distributed storage via Helm.
 
 **Apply order:** This is Layer 3, step 1. Apply before everything else.  
-**Depends on:** Ansible `layer1-base` having installed `open-iscsi` and `nfs-client` on all nodes, and `layer2-k3s` having a healthy 3-node cluster.
+**Depends on:** `ansible/site.yml` (its `common` role installs `open-iscsi` and `nfs-common` on every node) and a healthy cluster from `ansible/site-k3s.yml`.
 
-Storage classes are **not** managed here — see `../storage-classes/`.
+Storage classes are **not** managed here — see `../02-storage-classes/`.
 
 ---
 
 ## Prerequisites (Ansible's job)
 
-Each node must have these packages before applying:
+`ansible/roles/common` installs these packages and enables `iscsid` on every node. By hand, it would be:
 
 ```bash
 sudo apt install open-iscsi nfs-common
@@ -116,7 +116,7 @@ kubectl -n longhorn-system patch nodes.longhorn.io <node> --type json -p \
 ## Apply
 
 ```bash
-terraform init
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
 terraform plan
 terraform apply
 ```
@@ -127,7 +127,7 @@ Longhorn takes several minutes on first install (image pulls + CRD registration)
 
 ## After Apply
 
-Verify all pods are healthy before proceeding to `storage-classes/`:
+Verify all pods are healthy before proceeding to `02-storage-classes/`:
 
 ```bash
 kubectl get pods -n longhorn-system
@@ -140,14 +140,13 @@ Expect: one `longhorn-manager` pod per node, `longhorn-driver-deployer`, `longho
 
 ## Upgrading Longhorn
 
-Update `chart_version` in `variables.tf` (or override via `terraform.tfvars`), then:
+**One minor version at a time**: Longhorn refuses to skip. `terraform/UPGRADES.md` has a worked example. For each step:
 
-```bash
-terraform plan   # review what changes
-terraform apply
-```
+1. Check that every volume is Healthy in the Longhorn UI. Don't upgrade with a Faulted volume.
+2. Set `chart_version` to the next minor, then `terraform plan` and `terraform apply`.
+3. Upgrade the volumes' engines in the UI (Volume > Upgrade Engine) before the next step. Longhorn doesn't do this by itself here.
 
-Longhorn upgrades are typically safe rolling upgrades. Check the Longhorn release notes for any version-specific migration steps.
+Also check the Longhorn release notes for the Kubernetes version it needs.
 
 ---
 
@@ -157,9 +156,10 @@ Longhorn upgrades are typically safe rolling upgrades. Check the Longhorn releas
 | ---------- | --------- | ------------- |
 | `chart_version` | `1.13.0` | Longhorn Helm chart version. One minor at a time (1.11 -> 1.12 -> 1.13); see `terraform/UPGRADES.md` |
 | `namespace` | `longhorn-system` | Deployment namespace |
-| `replica_count` | `3` | Default replica count for Longhorn's own default storage class (not our custom tiers) |
+| `replica_count` | `3` | Replicas for volumes made by hand in the Longhorn UI. Storage classes set their own: our tiers in `../02-storage-classes/`, and the chart's `longhorn` class (3, the chart's default) |
 | `storage_over_provisioning_percentage` | `200` | Over-provisioning headroom |
 | `storage_minimal_available_percentage` | `10` | Refuse scheduling below this disk % |
 | `default_data_path` | `/mnt/storage/longhorn` | Default disk path for nodes when they first register with Longhorn (see "Data path") |
+| `create_default_disk_labeled_nodes` | `true` | Only nodes labelled for it get a default disk (see "Which nodes hold Longhorn data") |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |

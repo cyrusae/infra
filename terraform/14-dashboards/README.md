@@ -20,7 +20,7 @@ Both services use custom images built and pushed to `registry.dawnfire.casa`. Te
 **Check what's in the registry:**
 
 ```bash
-curl https://registry.dawnfire.casa/v2/_catalog
+curl -u dawnfire https://registry.dawnfire.casa/v2/_catalog   # asks for the registry password
 # Expected: {"repositories":["bedroom-display","epimetheus-remote",...]}
 ```
 
@@ -48,7 +48,7 @@ terraform apply
 ## Apply
 
 ```bash
-terraform init
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
 terraform plan
 terraform apply
 ```
@@ -59,11 +59,11 @@ terraform apply
 
 ### Bedroom Display
 
-The bedroom TV is connected by HDMI to whichever node is in the Ansible `[kiosk]` group: Pandora once it's commissioned (it was Epimetheus, which is retired). That node runs Chromium in kiosk mode on tty1 and opens `display.dawnfire.casa`; see `ansible/roles/display_kiosk` and `display_kiosk_url` in its `host_vars`.
+The bedroom TV is connected by HDMI to whichever node is in the `[kiosk]` group in `ansible/inventory/hosts.ini` (it was Epimetheus, which is retired). That node runs Chromium in kiosk mode on tty1 and opens `display.dawnfire.casa`; see `ansible/roles/display_kiosk` and `display_kiosk_url` in its `host_vars`.
 
 The display pod itself isn't pinned to the kiosk node. It serves a web page, so it can run on any node, and the TV keeps showing it if the kiosk node's k3s agent is down.
 
-This is a nice-to-have. It doesn't need the same HA treatment as Pi-hole or Nextcloud.
+This is a nice-to-have. It doesn't need high availability.
 
 ### Epimetheus Remote
 

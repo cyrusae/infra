@@ -5,89 +5,10 @@ After this playbook succeeds, nodes are ready for K3s bootstrap (Layer 2).
 
 ## Structure
 
-### Order reference
+The tree of roles, with a line on each, is in the [root README](../README.md#ansible), so that there's only one to keep current. The order things run in is the order of plays in each file:
 
-```markdown
-* site.yml
-* site-k3s.yml
-* inventory
-* group_vars
-* roles
-
-1. common
-2. laptop
-3. desktop
-4. babbage_quirks
-5. tailscale
-6. k3s_primary
-7. k3s_secondary
-8. k3s_agent
-9. k3s_cli
-10. gitops_clone
-```
-
-### File tree
-
-```bash
-ansible/
-├── site.yml                          # Layer 1: base OS (run first)
-├── site-k3s.yml                      # Layer 2: K3s bootstrap (run second)
-│
-├── inventory/
-│   ├── hosts.ini                     # node groups: desktops, laptops, homelab_nodes, k3s_*, kiosk, tailscale_subnet_routers
-│   └── host_vars/
-│       ├── babbage.yml               # isolcpus, node_ip, tailscale_hostname, tailscale_exit_node
-│       └── kabandha.yml              # node_ip, tailscale_hostname
-│
-├── group_vars/
-│   └── all/
-│       ├── main.yml                  # github_username, dotfiles_repo, k3s_primary_*, tailscale_subnet, etc.
-│       └── vault.yml                 # ENCRYPTED: vault_tailscale_authkey (and future secrets)
-│
-└── roles/
-    ├── common/
-    │   ├── tasks/main.yml            # packages, rust, cargo tools, dotfiles, NVIDIA toolkit, chrony
-    │   └── handlers/main.yml
-    │
-    ├── network/
-    │   ├── tasks/main.yml            # DHCP client ID = MAC, fixed MAC (optional), one public DNS setting per machine, resolv.conf -> stub
-    │   ├── tasks/{resolved,networkmanager,networkd,dns}.yml
-    │   └── templates/                # NM conf.d defaults, netplan drop-in, resolved drop-in
-    │
-    ├── laptop/
-    │   ├── tasks/main.yml            # power management: mask sleep, logind.conf, consoleblank; Wi-Fi off once wired
-    │   └── handlers/main.yml
-    │
-    ├── desktop/
-    │   ├── tasks/main.yml            # placeholder (generic desktops: Babbage, Turing)
-    │   └── handlers/main.yml
-    │
-    ├── babbage_quirks/
-    │   ├── tasks/main.yml            # isolcpus=3,7 GRUB parameter (Babbage only)
-    │   └── handlers/main.yml
-    │
-    ├── tailscale/
-    │   ├── defaults/main.yml         # tailscale_subnet_router: true for hosts in [tailscale_subnet_routers]
-    │   ├── tasks/main.yml            # install, bring up; subnet routes only on [tailscale_subnet_routers]; accept-routes and Tailscale DNS off everywhere; exit node on Babbage
-    │   └── handlers/main.yml
-    │
-    ├── k3s_primary/
-    │   ├── tasks/main.yml            # install with cluster-init, fetch token, verify SANs
-    │   └── templates/
-    │       └── k3s-config.yaml.j2   # cluster-init, node-ip, tls-san, disable traefik
-    │
-    ├── k3s_secondary/
-    │   ├── tasks/main.yml            # join cluster using token from primary hostvars
-    │   └── templates/
-    │       └── k3s-config.yaml.j2   # server, token, node-ip, tls-san, disable traefik
-    │
-    ├── k3s_cli/
-    │   └── tasks/main.yml            # control-plane servers: pinned flux CLI (flux_version), admin kubeconfig -> ~/.kube/config for the login user
-    │
-    └── gitops_clone/
-        ├── defaults/main.yml         # repo URLs (fetch HTTPS, push SSH), branch, ~/infra, login pull timeout
-        └── tasks/main.yml            # control-plane servers: clone this repo, fast-forward only, pull on login via ~/.zprofile
-```
+- **`site.yml`**, on every node unless noted: `common`, `storage`, `network`, `display`, then `laptop` (laptops), `desktop` and `display_btop` (desktops), `babbage_quirks` (Babbage), `display_kiosk` (the `[kiosk]` group), `tailscale` (every node), `postgres_state` and `buildkit_host` (Babbage).
+- **`site-k3s.yml`**: see [below](#site-k3syml--layer-2-k3s-bootstrap).
 
 ### The GitOps clone on control-plane servers
 
@@ -99,10 +20,10 @@ ansible/
 
 ## Before Running
 
-1. Update `group_vars/all.yml` with your actual GitHub username and dotfiles repo path
-2. Confirm your dotfiles repo has an `nvim-server` stow package (minimal config, no LazyVim)
-3. Confirm SSH access works: `ansible -i inventory/hosts.ini all -m ping`
-4. Decide on Tailscale auth key strategy (see note in site.yml)
+1. Check `group_vars/all/main.yml`: GitHub username, dotfiles repo, pinned versions
+2. Check that the dotfiles repo has a stow package for each name in `stow_packages` there, including `nvim-server` (minimal config, no LazyVim)
+3. Put the secrets in `group_vars/all/vault.yml` (encrypted; `vault.yml.example` lists them). `vault_tailscale_authkey` has to be a current key
+4. Confirm SSH access works: `ansible -i inventory/hosts.ini all -m ping`
 
 ```bash
 # Before running any playbooks on a new control machine:
@@ -116,6 +37,13 @@ uv run python -m ansible galaxy collection install -r requirements.yml -p ./coll
 
 ansible-lint *will* be a miserable fuck about not being able to find its friends otherwise.
 
+### Adding a machine
+
+1. Add it to `[desktops]` or `[laptops]` in `inventory/hosts.ini`.
+2. Create `inventory/host_vars/<name>.yml`. **It needs `node_ip` before the machine can join k3s**: the k3s config templates use it and there's no default, so `site-k3s.yml` stops without it. A control-plane server also needs `tailscale_hostname`.
+3. Run `site.yml --limit <name>`.
+4. Add it to `[k3s_agents]` (worker) or `[k3s_control]` (server) and run `site-k3s.yml --limit babbage,<name>`. Babbage has to be included, because the join token is read from it. The run also writes any k3s config change that's waiting for Babbage.
+
 ## Usage
 
 ```bash
@@ -128,7 +56,8 @@ ansible-playbook -i inventory/hosts.ini site.yml --limit babbage
 # Dry run (check mode)
 ansible-playbook -i inventory/hosts.ini site.yml --check
 
-# Just packages (useful for adding a new tool later)
+# Just OS updates: upgrades every installed package, says if a reboot is needed.
+# Doesn't install a tool you've just added to the list; run the whole playbook for that.
 ansible-playbook -i inventory/hosts.ini site.yml --tags packages
 ```
 
@@ -157,25 +86,22 @@ scripts/drift-check.py site.yml site-k3s.yml --limit babbage
 
 ## What This Installs
 
-**apt:** zsh, fzf, zsh-autosuggestions, zsh-syntax-highlighting, git, curl, wget, chrony, mosh, ripgrep, fd-find, bat, btop, ncdu, tmux,
-glances, jq, neovim, zellij, build-essential, stow, nvidia-container-toolkit, open-iscsi, nfs-common
+The lists are in `roles/common/tasks/main.yml`. In short:
 
-**GitHub releases:** yq, lazygit, tealdeer (tldr)
+- **apt:** zsh and its add-ons, fzf, git, curl, wget, chrony, mosh, ripgrep, fd, bat, btop, ncdu, glances, jq, tmux, neovim, stow, build tools, unattended-upgrades (security patches between runs), and what Longhorn needs (open-iscsi, nfs-common). It also upgrades every installed package, unless `common_apt_upgrade` is false.
+- **NVIDIA:** the container toolkit on every node; the driver on desktops (`roles/desktop`).
+- **GitHub releases:** yq, lazygit, tealdeer (tldr)
+- **cargo (via rustup):** eza, zoxide, lf, zellij, yame
+- **install scripts:** starship, uv
+- **dotfiles:** clones the repo and runs stow for each name in `stow_packages`
 
-**cargo (via rustup):** eza, zoxide, lf, zellij
+## Storage drives
 
-**install scripts:** starship, uv
+`/mnt/storage` exists on every node, but only some nodes put a drive there:
 
-**dotfiles:** clones repo, runs stow for: zsh, starship, git, zellij, lf, nvim-server
-
-## Not covered by `site.yml`
-
-- [x] Storage mount (`/mnt/storage`) -- `roles/storage` runs in `site.yml`, but only acts on a node once you name its drive *(See below)*
-- [x] K3s installation (separate playbook: site-k3s.yml)
-
-## `mnt` issue
-
-Each machine needs a `/mnt/storage`. This should go on the largest available drive. The question of "largest available drive" varies per individual machine, so you pick it.
+- **Babbage:** its 1TB drive is at `/mnt/storage` and holds Longhorn's data. There's no room for a third drive.
+- **Turing:** 8TB at `/mnt/media` and 4TB at `/mnt/backup`, through `storage_disks` (below). `/mnt/storage` is only a folder there.
+- **Laptops:** a folder on the OS disk is fine. They hold no Longhorn data. Kabandha happens to have ~500GB mounted there.
 
 `site.yml` runs `roles/storage` on every node. Where `/mnt/storage` is already mounted it does nothing. Otherwise it prints the largest non-OS disk it can see and changes nothing, until you set `storage_device` (e.g. `"sdb"`) in that node's `host_vars`. Then it mounts that device by UUID, formatting it as ext4 only if it's completely blank (no filesystem, partition table or other signature). It stops instead of formatting anything else, and stops if `/mnt/storage` already has files in it.
 
@@ -211,11 +137,9 @@ storage_disks:
 
 Turing is the first node to use this: see `inventory/host_vars/turing.yml`.
 
-The manual steps below still work if you'd rather do it by hand.
+### Mounting a drive by hand
 
-After `site.yml` completes and before running `site-k3s.yml`, mount the storage drive on each node. K3s and Longhorn expect `/mnt/storage` to exist and be on the correct drive before they start.
-
-**On each node, repeat these steps:**
+The role formats a blank drive, mounts it and edits `fstab` for you. If you'd rather do it yourself, do it after `site.yml` and before `site-k3s.yml`, so that nothing writes to the folder before the drive is there.
 
 First, identify which device is your storage drive:
 
@@ -271,18 +195,11 @@ Verify fstab is correct before rebooting:
 sudo mount -a    # mounts everything in fstab -- if this errors, fix fstab before continuing
 ```
 
-**Node-specific notes:**
-
-- **Babbage:** 1TB drive at `/mnt/storage` (mounted by hand). No room for a third drive; the 4TB and 8TB went to Turing instead.
-- **Turing:** 8TB at `/mnt/media`, 4TB at `/mnt/backup`, both through `storage_disks`.
-- **Epimetheus:** retired Dec 2026.
-- **Kabandha:** ~500GB drive at `/mnt/storage`
-
 Using UUID in fstab rather than the device name (`/dev/sdb`) is important — device names can change if drives are added or the boot order changes. UUID is stable.
 
 ## site-k3s.yml — Layer 2 K3s Bootstrap
 
-Run this after `site.yml` has completed on all nodes **and** after the `/mnt/storage` mounts have been done manually on each node.
+Run this after `site.yml` has completed on the nodes you're setting up **and** their data drives, if they have any, are mounted.
 
 ```bash
 ansible-playbook -i inventory/hosts.ini site-k3s.yml --ask-vault-pass
@@ -292,13 +209,19 @@ ansible-playbook -i inventory/hosts.ini site-k3s.yml --vault-password-file ~/.an
 
 ### What it does
 
-Three plays run in order:
+Seven plays run in order. Which nodes they touch comes from the groups in `inventory/hosts.ini`:
 
-**Play 1 — Babbage (primary control plane):** Writes `config.yaml`, installs K3s with `--cluster-init` (embedded etcd, HA mode), waits for the node to reach Ready state, fetches the join token, installs `etcdctl`, and fetches the kubeconfig.
+1. **Primary control plane (Babbage):** writes `config.yaml`, installs k3s with embedded etcd at the pinned `k3s_version`, waits for Ready, reads the join token, installs `etcdctl`, and copies the kubeconfig to the machine you ran it from. It only upgrades an existing k3s with `-e k3s_allow_upgrade=true`; use `ops-k3s-upgrade.yml` for the whole cluster.
+2. **Extra control-plane servers (`[k3s_control]`, empty for now):** joins each one as a server with its own etcd member, one at a time. Keep Babbage plus this group at an odd number.
+3. **Workers (`[k3s_agents]`):** joins each one as an agent, one at a time. It refuses to install an agent newer than Babbage.
+4. **Health check:** shows the nodes, and checks that every expected etcd member has started.
+5. **Command line on servers (`k3s_cli`, `gitops_clone`):** the flux CLI, `~/.kube/config`, and the clone described above.
+6. **Registry access on every node (`k3s_registry`):** lets k3s pull from the in-cluster registry. A change restarts k3s on that node.
+7. **Graceful shutdown on every node (`k3s_graceful_shutdown`):** stops pods in order before a node powers off. A change restarts k3s on that node.
 
-**Play 2 — Epimetheus then Kabandha (secondary control plane):** Joins each node to the cluster one at a time (`serial: 1`) using the token from Play 1. Running serially avoids etcd join race conditions.
+**A changed `config.yaml` doesn't take effect by itself.** Plays 1 to 3 write the file but only restart k3s when they install or upgrade it. If the run warns that a restart is needed, run `sudo systemctl restart k3s` on that node (`k3s-agent` on a worker).
 
-**Play 3 — Verification (runs on Babbage):** Checks all nodes are Ready and confirms 3 voting etcd members exist.
+Plays 5 to 7 can run alone with `--tags k3s_cli`, `k3s_registry` or `k3s_graceful_shutdown`. While Babbage is the only server, restarting k3s there takes the Kubernetes API down for a short while; running pods stay up.
 
 ### After it completes
 
@@ -326,11 +249,4 @@ Machines → ... → Edit route settings → approve subnet routes (subnet route
 
 ### What comes next
 
-Layer 3 onward is Terraform. Order matters:
-
-1. Longhorn
-2. MetalLB
-3. cert-manager
-4. Traefik
-5. Monitoring (Prometheus, Grafana, Loki, Alertmanager)
-6. Services (Pi-hole, registry, Nextcloud)
+Layer 3 onward is Terraform, then Flux. The [root README](../README.md#terraform) has the modules in order and says which ones not to apply. On a rebuilt cluster, restore the SealedSecrets key before Flux starts (`terraform/04-sealed-secrets/README.md`), or none of the sealed Secrets can be opened.

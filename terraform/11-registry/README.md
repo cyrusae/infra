@@ -2,7 +2,7 @@
 
 Deploys a private Docker registry at `registry.dawnfire.casa`.
 
-**Apply order:** Layer 5, step 2. After `../pihole/`.  
+**Apply order:** Layer 5, step 2. After `../10-pihole/`.  
 **Namespace:** `dawnfire` — shared with Homepage and other household services.
 
 ---
@@ -54,7 +54,7 @@ Turning auth on breaks anonymous pulls, so run the `k3s_registry` play before ap
 
 ## Homepage Discovery
 
-This module includes `gethomepage.dev/` annotations on the Ingress. When Homepage is deployed with cluster RBAC (see `../homepage/`), the registry tile appears automatically under the "Infrastructure" group.
+This module includes `gethomepage.dev/` annotations on the Ingress. When Homepage is deployed with cluster RBAC (see `../12-homepage/`), the registry tile appears automatically under the "Infrastructure" group.
 
 ---
 
@@ -66,6 +66,6 @@ This module includes `gethomepage.dev/` annotations on the Ingress. When Homepag
 | `storage_class` | `longhorn-bulk` | Storage class for registry PVC |
 | `storage_size` | `20Gi` | Registry PVC size |
 | `hostname` | `registry.dawnfire.casa` | Ingress hostname |
-| `cert_issuer` | `letsencrypt-staging` | cert-manager ClusterIssuer |
+| `cert_issuer` | `letsencrypt-prod` | cert-manager ClusterIssuer |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |

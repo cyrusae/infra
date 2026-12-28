@@ -1,9 +1,11 @@
 # ollama
 
+> **Not running (checked Dec 28, 2026).** The namespace, Service and Ingress exist, but there's no Ollama pod, and its volume was never created. Before applying: the GPU has to be available to pods (`../07-nvidia-gpu/README.md`, "Node label"), or the pod stays Pending.
+
 Deploys Ollama local LLM inference server on Babbage (GTX 1080), pinned to the GPU node.
 
-**Apply order:** Layer 5, step 4.5. After `../nvidia-gpu/` (Layer 3), before `../letta/`.  
-**Storage:** `longhorn-bulk` (1 replica) for model weights — models are re-pullable.
+**Apply order:** Layer 5, step 4.5. After `../07-nvidia-gpu/` (Layer 3).  
+**Storage:** `local-path` (on Babbage's data disk, once `infrastructure/local-path` is live) for model weights — models are re-pullable.
 
 ---
 
@@ -11,16 +13,16 @@ Deploys Ollama local LLM inference server on Babbage (GTX 1080), pinned to the G
 
 ```
 ollama (Deployment)
-  └── ollama/ollama:latest
-  └── RuntimeClass: nvidia  (from nvidia-gpu/ module)
+  └── ollama/ollama (tag pinned in variables.tf)
+  └── RuntimeClass: nvidia  (from 07-nvidia-gpu)
   └── nodeAffinity: kubernetes.io/hostname = babbage
   └── GPU resource request: nvidia.com/gpu = 1
-  └── PVC: ollama-models (longhorn-bulk, 40Gi)
+  └── PVC: ollama-models (local-path, 50Gi)
 
 Service: ollama (ClusterIP, port 11434)
   └── http://ollama.ollama.svc.cluster.local:11434
 
-Ingress: ollama.dawnfire.casa (optional, var.expose_ingress)
+Ingress: ollama.dawnfire.casa (optional, var.expose_ingress, off by default)
 ```
 
 ---
@@ -28,11 +30,11 @@ Ingress: ollama.dawnfire.casa (optional, var.expose_ingress)
 ## First Deploy
 
 ```bash
-terraform init
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
 terraform plan
 terraform apply
 
-# After apply, pull the embedding model used by Letta:
+# After apply, pull an embedding model:
 kubectl exec -n ollama deploy/ollama -- ollama pull nomic-embed-text
 
 # Verify:
@@ -41,9 +43,9 @@ kubectl exec -n ollama deploy/ollama -- ollama list
 
 ---
 
-## Embedding model for Letta
+## Embedding model
 
-The embedding model underpins Letta's archival memory (pgvector search). Pull it before using Letta:
+This module was set up to serve Letta, an agent server that isn't in this repo. Its archival memory needs an embedding model:
 
 ```bash
 kubectl exec -n ollama deploy/ollama -- ollama pull nomic-embed-text
@@ -67,9 +69,9 @@ Models that fit in VRAM (fast inference):
 |---|---|---|
 | `phi3:mini` | ~2.2GB | Tiny and fast, good at tool use |
 | `mistral:7b-instruct` | ~4.1GB | Good general-purpose |
-| `llama3.1:8b` | ~4.7GB | Strong reasoning, Letta-tested |
+| `llama3.1:8b` | ~4.7GB | Strong reasoning |
 | `deepseek-r1:7b` | ~4.7GB | Good for code/analysis |
-| `nomic-embed-text` | ~0.3GB | Embedding only (for Letta) |
+| `nomic-embed-text` | ~0.3GB | Embedding only |
 
 Models that exceed VRAM (CPU offload, slow):
 
@@ -94,9 +96,7 @@ kubectl exec -n ollama deploy/ollama -- ollama list
 kubectl exec -n ollama deploy/ollama -- ollama rm <model>
 
 # Check GPU utilization during inference:
-kubectl exec -n letta deploy/letta -- bash  # then query Letta
-# On Babbage:
-nvidia-smi dmon
+nvidia-smi dmon   # on Babbage
 ```
 
 ---
@@ -105,11 +105,11 @@ nvidia-smi dmon
 
 Ollama has **no built-in authentication**. The Ingress exposes the full API including model pull/delete operations. `expose_ingress = true` is convenient but means anyone who can reach `ollama.dawnfire.casa` can pull models and saturate Babbage's disk.
 
-For now this is acceptable given LAN + Tailscale access controls. If you add port forwarding later, consider a Traefik BasicAuth middleware:
+That's why it's off by default. If you turn it on, put a login in front, such as a Traefik BasicAuth middleware (you'd create one named `ollama-auth` in the `ollama` namespace first):
 
 ```hcl
 # In main.tf annotations:
-"traefik.ingress.kubernetes.io/router.middlewares" = "ollama-auth@kubernetescrd"
+"traefik.ingress.kubernetes.io/router.middlewares" = "ollama-ollama-auth@kubernetescrd"   # <namespace>-<name>
 ```
 
 ---
@@ -141,9 +141,11 @@ curl http://10.43.x.x:11434/api/tags  # use actual ClusterIP
 |---|---|---|
 | `namespace` | `ollama` | Kubernetes namespace |
 | `hostname` | `ollama.dawnfire.casa` | Ingress hostname (only used if `expose_ingress = true`) |
-| `expose_ingress` | `true` | Create Traefik Ingress |
-| `cert_issuer` | `letsencrypt-staging` | TLS issuer |
+| `expose_ingress` | `false` | Create Traefik Ingress |
+| `cert_issuer` | `letsencrypt-prod` | TLS issuer |
 | `gpu_node_hostname` | `babbage` | Node to pin Ollama to |
-| `model_storage_class` | `longhorn-bulk` | PVC storage class |
-| `model_storage_size` | `40Gi` | PVC size for model weights |
-| `ollama_image` | `ollama/ollama:latest` | Ollama image tag |
+| `model_storage_class` | `local-path` | PVC storage class |
+| `model_storage_size` | `50Gi` | PVC size for model weights |
+| `ollama_image` | `ollama/ollama:0.40.21` | Ollama image and tag |
+| `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
+| `kubeconfig_context` | `""` | kubeconfig context (empty = current) |
