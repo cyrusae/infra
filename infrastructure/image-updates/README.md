@@ -30,12 +30,14 @@ The commits are made by "Flux", with messages like `xteiro: a4cf93c -> 20261228-
 2. **Seal the registry login for Flux's namespace.** It's the same login as in `infrastructure/app-builds`, but a sealed file only opens in the namespace it was made for. From the infra repo root:
 
    ```sh
-   read -r -p "registry user: " RU; read -rs -p "registry password: " RP; echo
-   kubectl create secret docker-registry registry-login -n flux-system \
-     --docker-server=registry.dawnfire.casa --docker-username="$RU" --docker-password="$RP" \
-     --dry-run=client -o yaml \
-     | kubeseal --format yaml > infrastructure/image-updates/registry-login.sealed.yaml
-   unset RU RP
+   (
+     printf "registry user: "; read -r RU
+     printf "registry password (not shown): "; read -rs RP; echo
+     kubectl create secret docker-registry registry-login -n flux-system \
+       --docker-server=registry.dawnfire.casa --docker-username="$RU" --docker-password="$RP" \
+       --dry-run=client -o yaml \
+       | kubeseal --format yaml > infrastructure/image-updates/registry-login.sealed.yaml
+   )
    ```
 
 ## Pausing
