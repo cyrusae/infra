@@ -2,7 +2,7 @@
 
 Deploys Homepage dashboard at `homepage.dawnfire.casa`.
 
-**Apply order:** Layer 5, step 3. After `../registry/` (which creates the `dawnfire` namespace).
+**Apply order:** Layer 5, step 3. After `../11-registry/` (which creates the `dawnfire` namespace).
 
 ---
 
@@ -10,7 +10,7 @@ Deploys Homepage dashboard at `homepage.dawnfire.casa`.
 
 This setup uses **Ingress annotation discovery** rather than a static `services.yaml`. Homepage reads `gethomepage.dev/` annotations from Ingress resources across the cluster and automatically populates the dashboard.
 
-**To add a service to the dashboard**, add these annotations to its `kubernetes_ingress_v1` resource:
+**To add a service to the dashboard**, add these annotations to its Ingress: `kubernetes_ingress_v1` in a Terraform module, or `ingress.yaml` in a Flux app's folder. In Terraform:
 
 ```hcl
 annotations = {
@@ -27,10 +27,12 @@ That's it — no editing the Homepage ConfigMap needed. The service appears on n
 
 **Available groups** (defined in `settings.yaml` layout in `main.tf`):
 
-- `Infrastructure` — Pi-hole, registry, Longhorn
-- `Monitoring` — Grafana, Prometheus
-- `Media` — Jellyfin, *arr stack (future)
-- `Personal` — Nextcloud, personal projects
+- `Infrastructure`
+- `Monitoring`
+- `Media`
+- `Personal`
+
+As of Dec 28, 2026, the registry is the only running service with these annotations in this repo.
 
 To add a new group: add it to the `layout:` section in `settings.yaml` inside the ConfigMap in `main.tf`, then `terraform apply`.
 
@@ -59,7 +61,7 @@ Supported widget types: `pihole`, `grafana`, `nextcloud`, `sonarr`, `radarr`, `j
 
 ## Editing Global Config
 
-Global config (settings, top-bar widgets, bookmarks) lives in the `kubernetes_config_map.homepage` resource in `main.tf`.
+Global config (settings, top-bar widgets, bookmarks) lives in the `kubernetes_config_map_v1.homepage` resource in `main.tf`.
 
 | Config key | What it controls |
 | ------------ | ----------------- |
@@ -69,14 +71,21 @@ Global config (settings, top-bar widgets, bookmarks) lives in the `kubernetes_co
 | `kubernetes.yaml` | Discovery mode — keep as `mode: cluster` |
 | `services.yaml` | Leave empty — services come from annotations |
 
-**Workflow:** Edit the relevant heredoc in `main.tf` → `terraform apply` → reload the page. No pod restart needed for config changes.
+**Workflow:** Edit the relevant heredoc in `main.tf`, then:
+
+```bash
+terraform apply
+kubectl -n dawnfire rollout restart deploy/homepage
+```
+
+The restart is needed because each config file is mounted with `subPath`, and Kubernetes doesn't update those in a running pod.
 
 ---
 
 ## Apply
 
 ```bash
-terraform init
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
 terraform plan
 terraform apply
 ```
@@ -96,7 +105,7 @@ kubectl get ingress -n dawnfire homepage
 | ---------- | --------- | ------------- |
 | `namespace` | `dawnfire` | Deployment namespace |
 | `hostname` | `homepage.dawnfire.casa` | Ingress hostname |
-| `cert_issuer` | `letsencrypt-staging` | cert-manager ClusterIssuer |
+| `cert_issuer` | `letsencrypt-prod` | cert-manager ClusterIssuer |
 | `title` | `dawnfire.casa` | Browser tab title |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |

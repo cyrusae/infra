@@ -1,15 +1,12 @@
-# terraform/sealed-secrets
+# sealed-secrets
 
-Deploys the Bitnami Sealed Secrets controller into `kube-system`.
+**Don't apply or destroy this module.** Flux has owned the controller since Dec 15, 2026, through `infrastructure/sealed-secrets/` and `clusters/babbage/sealed-secrets.yaml`, and `helm_release.sealed_secrets` was removed from this module's state. Applying it would try to install a release that already exists, with settings that lack Flux's `keyrenewperiod: "0"`.
 
-## What this does
+What's still useful here is the key backup and restore below. It applies to the controller whoever installs it.
 
-Installs the controller that watches for `SealedSecret` custom resources and decrypts them into plain `kubernetes_secret` objects in-cluster. Encrypted SealedSecret YAMLs are safe to commit to git.
+## What the controller does
 
-## Layer placement
-
-Layer 3 — apply after MetalLB, before any service modules that depend on
-SealedSecrets.
+It watches for `SealedSecret` custom resources and decrypts them into plain Kubernetes Secrets in the cluster. Encrypted SealedSecret YAMLs are safe to commit to git.
 
 ## Critical: back up the sealing keys
 
@@ -127,13 +124,13 @@ rm -r "$DIR"
 The trimmed files carry no old-cluster metadata, so they apply as they are.
 Then check `kubectl get sealedsecrets -A`: every one should show Synced True.
 
-## Creating SealedSecrets (on Astraeus)
+## Creating SealedSecrets
 
 Install kubeseal:
 
 ```bash
-# Arch Linux
-paru -S kubeseal  # or download binary from GitHub releases
+paru -S kubeseal       # Astraeus (Arch)
+brew install kubeseal  # Ariel (macOS)
 
 # Fetch the public key (one-time, or after key rotation)
 kubeseal --fetch-cert \
@@ -152,24 +149,17 @@ kubectl create secret generic my-secret \
   --dry-run=client -o yaml > plain-secret.yaml
 
 # Seal it (safe to commit)
-kubeseal --format=yaml --cert=pub-cert.pem < plain-secret.yaml > sealed-secret.yaml
-
-# Apply to cluster
-kubectl apply -f sealed-secret.yaml
+kubeseal --format=yaml --cert=pub-cert.pem < plain-secret.yaml > my-secret.sealed.yaml
+rm plain-secret.yaml
 ```
 
-## Moved to Flux (Dec 15, 2026)
-
-Flux now owns this release, through `infrastructure/sealed-secrets/` and
-`clusters/babbage/sealed-secrets.yaml`. `helm_release.sealed_secrets` has been
-removed from this module's Terraform state. Don't apply or destroy this module:
-its 2.18.1 pin would roll the controller back (the HelmRelease runs 2.22.0).
+Then put `my-secret.sealed.yaml` in the app's folder under `apps/`, list it in that folder's `kustomization.yaml`, and merge. Flux applies it. A SealedSecret only decrypts in the namespace and under the name it was sealed for.
 
 ## Inputs
 
 | Name | Type | Default | Description |
 |------|------|---------|-------------|
-| `chart_version` | string | `"2.18.1"` | Helm chart version |
+| `chart_version` | string | `"2.22.0"` | Helm chart version. The live one is set in `infrastructure/sealed-secrets/helmrelease.yaml` |
 
 ## Outputs
 

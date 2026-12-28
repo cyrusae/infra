@@ -2,14 +2,14 @@
 
 Deploys cert-manager via Helm and configures Let's Encrypt DNS-01 issuers using Cloudflare.
 
-**Apply order:** Layer 3, step 4. After `../metallb/`.  
-**Depends on:** MetalLB (Traefik needs an IP before it can serve ACME HTTP-01 — but we use DNS-01 so this is a soft dependency). Apply before `../traefik/`.
+**Apply order:** Layer 3, step 4. After `../03-metallb/`.  
+**Depends on:** MetalLB (Traefik needs an IP before it can serve ACME HTTP-01 — but we use DNS-01 so this is a soft dependency). Apply before `../06-traefik/`.
 
 ---
 
 ## Secret Handling
 
-The Cloudflare API token lives in Secret `cert-manager/cloudflare-api-token` (key `api-token`). That Secret is a SealedSecret applied by Flux from `infrastructure/adopted-secrets/`. This module only refers to it by name, so the token is not in Terraform state and no `TF_VAR_` is needed. To rotate it, see `infrastructure/adopted-secrets/README.md`.
+The Cloudflare API token lives in Secret `cert-manager/cloudflare-api-token` (key `api-token`). That Secret is a SealedSecret applied by Flux from `infrastructure/adopted-secrets/`. This module only refers to it by name, so the token is not in Terraform state and no `TF_VAR_` is needed. On a rebuild, no certificate can issue until Flux has applied that Secret. To rotate it, see `infrastructure/adopted-secrets/README.md`.
 
 The token requires these Cloudflare permissions for `dawnfire.casa`:
 
@@ -23,7 +23,18 @@ Create a scoped token at: [https://dash.cloudflare.com/profile/api-tokens](https
 ## Apply
 
 ```bash
-terraform init
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
+```
+
+**First install only:** this module creates custom resources whose definitions come from its own chart, so install the chart first:
+
+```bash
+terraform apply -target=helm_release.cert_manager
+```
+
+Then, and every time after:
+
+```bash
 terraform plan
 terraform apply
 ```

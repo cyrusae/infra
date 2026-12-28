@@ -14,17 +14,16 @@ The pre-rebuild cluster had Pi-hole using a LoadBalancer on ports 80, 443, and 5
 - **Web UI:** ClusterIP service + Traefik Ingress at `https://pihole.dawnfire.casa/admin`
 - No host ports. No conflict with Traefik.
 
-**HA model:** Single pod + `longhorn-duplicate` storage + MetalLB stable IP.
-Failover time: ~30-45s total (MetalLB IP reassignment + pod reschedule + Longhorn reattach). Devices fall back to secondary DNS (1.1.1.1) during this window.
+**If it goes down:** it's one pod with one copy of its data (`longhorn-bulk`), so it's only as available as the node holding that copy. Devices fall back to the secondary DNS (1.1.1.1), which knows the internet but not `*.dawnfire.casa`.
 
 ---
 
 ## Apply
 
-The admin password lives in Secret `pihole/pihole-password`, a SealedSecret applied by Flux from `infrastructure/adopted-secrets/`. Reloader restarts Pi-hole when it changes. To rotate it, see that directory's README.
+The admin password lives in Secret `pihole/pihole-password`, a SealedSecret applied by Flux from `infrastructure/adopted-secrets/`. On a first install the pod waits for that Secret. Reloader restarts Pi-hole when it changes. To rotate it, see that directory's README.
 
 ```bash
-terraform init
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
 terraform plan
 terraform apply
 ```
@@ -55,7 +54,9 @@ Also disable **Eero Secure** and **Eero DNS Caching** — both bypass Pi-hole.
 
 ## Custom DNS
 
-Pi-hole resolves `*.dawnfire.casa` → `192.168.4.240` (Traefik) via a dnsmasq config mounted from a ConfigMap. If Traefik's IP ever changes, update `traefik_ip` variable and re-apply — the ConfigMap will update and Pi-hole will pick it up on next restart.
+Pi-hole resolves `*.dawnfire.casa` → `192.168.4.240` (Traefik) via a dnsmasq config mounted from a ConfigMap. If Traefik's IP ever changes, update the `traefik_ip` variable, re-apply, and restart the pod (`kubectl -n pihole rollout restart deploy/pihole`): a running pod doesn't see the change.
+
+**On a fresh volume, check that this works.** Pi-hole v6 ignores `/etc/dnsmasq.d` unless its `misc.etc_dnsmasq_d` setting is on, and this module doesn't turn it on. If the first `nslookup` above returns nothing, turn it on in the web UI under Settings > All settings > Miscellaneous. The setting is saved on the config volume.
 
 ---
 
@@ -69,9 +70,9 @@ Pi-hole resolves `*.dawnfire.casa` → `192.168.4.240` (Traefik) via a dnsmasq c
 | `timezone` | `America/New_York` | Container timezone |
 | `load_balancer_ip` | `192.168.4.241` | DNS LoadBalancer IP (MetalLB pool) |
 | `traefik_ip` | `192.168.4.240` | Traefik IP — used in wildcard DNS entry |
-| `storage_class` | `longhorn-duplicate` | Storage class for PVCs |
+| `storage_class` | `longhorn-bulk` | Storage class for PVCs |
 | `config_storage_size` | `1Gi` | Config PVC size |
 | `dnsmasq_storage_size` | `500Mi` | dnsmasq PVC size |
-| `cert_issuer` | `letsencrypt-staging` | cert-manager ClusterIssuer |
+| `cert_issuer` | `letsencrypt-prod` | cert-manager ClusterIssuer |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |

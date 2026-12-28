@@ -1,9 +1,11 @@
 # nextcloud
 
+> **Torn down in December 2026.** Nothing here is running, and applying this module would start a new, empty Nextcloud. The rest of this file is for reading if you ever want it back.
+
 Deploys Nextcloud with PostgreSQL at `nextcloud.dawnfire.casa`.
 
-**Apply order:** Layer 5, step 4. After `../homepage/`.  
-**Storage:** `longhorn-critical` (3 replicas) for both data and database — this is the most important data in the cluster.
+**Apply order:** Layer 5, step 4. After `../12-homepage/`.  
+**Storage:** `longhorn-critical` (3 replicas) for both data and database. Only two nodes are planned to hold Longhorn data, so the third copy has nowhere to go; see `../02-storage-classes/README.md`.
 
 ---
 
@@ -11,14 +13,14 @@ Deploys Nextcloud with PostgreSQL at `nextcloud.dawnfire.casa`.
 
 ```bash
 export TF_VAR_nextcloud_admin_password="..."
-export TF_VAR_db_password="..."
-export TF_VAR_db_root_password="..."
-terraform init
+export TF_VAR_nextcloud_db_password="..."
+export TF_VAR_nextcloud_db_root_password="..."
+terraform init -backend-config=../backend.hcl   # first time in a fresh clone; copy ../backend.hcl.example
 terraform plan
 terraform apply
 ```
 
-Nextcloud takes 2–3 minutes on first boot to initialize the database schema. The liveness probe has a generous `initial_delay_seconds = 120` to account for this. If the pod is still not ready after 5 minutes, check logs:
+Nextcloud takes 2–3 minutes on first boot to initialize the database schema. The liveness probe has a generous `initial_delay_seconds = 240` to account for this. If the pod is still not ready after 5 minutes, check logs:
 
 ```bash
 kubectl logs -n nextcloud -l app=nextcloud --follow
@@ -28,19 +30,9 @@ kubectl logs -n nextcloud -l app=nextcloud --follow
 
 ## Restoring from Backup
 
-Before teardown, Longhorn PVC snapshots should be taken of `nextcloud-data` and `nextcloud-db`. To restore:
+**This module can't restore a backup yet.** It has a `nextcloud_restore_from_backup` variable that was meant to create the volumes without starting Nextcloud, but nothing in `main.tf` reads it. An apply starts Nextcloud straight away on empty volumes.
 
-1. Set `restore_from_backup = true` in `terraform.tfvars`
-2. `terraform apply` — creates namespace, secrets, PVCs, and services, but **does not start the Nextcloud pod**
-3. Restore PVC data from Longhorn snapshot (via Longhorn UI or `kubectl`)
-4. Set `restore_from_backup = false`
-5. `terraform apply` again — starts the Nextcloud and DB pods
-
-> **Pre-teardown checklist:**
->
-> - [ ] Take Longhorn snapshot of `nextcloud-data` PVC
-> - [ ] Take Longhorn snapshot of `nextcloud-db` PVC
-> - [ ] Note the Nextcloud version (pin `nextcloud_admin_password` in tfvars for restore)
+To restore, first make the two Deployments and the CronJob in `main.tf` depend on that variable. Then create the volumes, restore the `nextcloud-data` and `nextcloud-db` backups in the Longhorn UI, and start the pods.
 
 ---
 
@@ -97,12 +89,12 @@ Without it, calendar sync degrades within hours. The cron job uses the same imag
 | `hostname` | `nextcloud.dawnfire.casa` | Ingress hostname |
 | `cert_issuer` | `letsencrypt-prod` | cert-manager ClusterIssuer |
 | `nextcloud_admin_password` | *(required)* | Admin account password |
-| `db_password` | *(required)* | PostgreSQL Nextcloud user password |
-| `db_root_password` | *(required)* | PostgreSQL superuser password |
-| `data_storage_class` | `longhorn-critical` | Storage class for data PVC |
-| `db_storage_class` | `longhorn-critical` | Storage class for database PVC |
-| `data_storage_size` | `100Gi` | Data PVC size |
-| `db_storage_size` | `5Gi` | Database PVC size |
-| `restore_from_backup` | `false` | Skip pod creation during restore |
+| `nextcloud_db_password` | *(required)* | PostgreSQL Nextcloud user password |
+| `nextcloud_db_root_password` | *(required)* | PostgreSQL superuser password |
+| `nextcloud_data_storage_class` | `longhorn-critical` | Storage class for data PVC |
+| `nextcloud_db_storage_class` | `longhorn-critical` | Storage class for database PVC |
+| `nextcloud_data_storage_size` | `100Gi` | Data PVC size |
+| `nextcloud_db_storage_size` | `5Gi` | Database PVC size |
+| `nextcloud_restore_from_backup` | `false` | Does nothing (see "Restoring from Backup") |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
 | `kubeconfig_context` | `""` | kubeconfig context (empty = current) |
