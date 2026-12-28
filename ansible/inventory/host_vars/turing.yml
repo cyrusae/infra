@@ -72,3 +72,12 @@ longhorn_disks:
     path: /mnt/media/longhorn
     mount: /mnt/media
     budget_gib: 1024
+
+# local-path-provisioner's folder (ansible/tasks/local_path_dirs.yml), on the
+# 8TB next to Longhorn's. Must match nodePathMap in
+# infrastructure/local-path/helmrelease.yaml. The task only writes the marker
+# file once /mnt/media is confirmed mounted, and the provisioner refuses
+# folders without it, so a missing 8TB can't put volumes on the SSD.
+local_path_dirs:
+  - path: /mnt/media/local-path
+    mount: /mnt/media

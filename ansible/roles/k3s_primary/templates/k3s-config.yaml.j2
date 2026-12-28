@@ -24,6 +24,15 @@ tls-san:
 # binds its ports on the node's own IP, fighting MetalLB. Dec 2026: a k3s
 # reinstall from this template brought svclb pods back. Every server must
 # carry the same disable list.
+#
+# Disable built-in local-storage (k3s's copy of local-path-provisioner). k3s
+# rewrites its manifest on every start, and that manifest marks local-path as
+# the cluster's default StorageClass and stores volumes under
+# /var/lib/rancher/k3s/storage, on Babbage's 120 GB OS SSD. A Flux-managed
+# copy replaces it (infrastructure/local-path/): same class name, not the
+# default, volumes on /mnt/storage. k3s uninstalls a disabled addon on restart.
+# Dec 2026; see infrastructure/local-path/README.md for the cutover order.
 disable:
   - traefik
   - servicelb
+  - local-storage

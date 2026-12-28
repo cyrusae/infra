@@ -57,3 +57,6 @@
 
 - name: Add Longhorn disks from host_vars (storage nodes only)
   ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/longhorn_disks.yml"
+
+- name: Prepare local-path folders from host_vars (storage nodes only)
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/local_path_dirs.yml"

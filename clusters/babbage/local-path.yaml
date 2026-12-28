@@ -1,0 +1,23 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: local-path
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./infrastructure/local-path
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Suspended until k3s's own local-path is gone. Both make a StorageClass
+  # named local-path; while k3s's exists, the HelmRelease would fail on it.
+  # Cutover order: infrastructure/local-path/README.md. Delete this line in
+  # its own commit after step 3 there.
+  suspend: true
+  # Prune is on, like Tempo: nothing in here was made by hand, and it holds
+  # no data itself (volumes are PVCs in their apps' namespaces, and a pruned
+  # provisioner leaves existing volumes' folders on disk).
+  prune: true
+  wait: true
+  timeout: 10m

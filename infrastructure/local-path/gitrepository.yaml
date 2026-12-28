@@ -1,0 +1,21 @@
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: local-path-provisioner
+  namespace: flux-system
+spec:
+  interval: 24h
+  # Upstream publishes its Helm chart only inside the git repo (no chart
+  # repository), so Flux builds the chart from a pinned tag. Renovate's flux
+  # manager follows the tag.
+  url: https://github.com/rancher/local-path-provisioner
+  ref:
+    tag: v0.0.39
+  # Only the chart is needed, not the Go source.
+  # (gitignore rules: a folder can only be re-included if its parent is.)
+  ignore: |
+    /*
+    !/deploy/
+    /deploy/*
+    !/deploy/chart/

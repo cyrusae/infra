@@ -17,6 +17,8 @@ Defines the four Longhorn storage tiers for the dawnfire.casa cluster.
 
 `replicas_critical` defaults to 3 — update this variable if you add always-on nodes.
 
+**`longhorn-bulk` is the cluster default** (since Dec 2026): a PVC that names no class gets it. `local-path` still exists for node-local, re-downloadable data, but it's run by Flux from `infrastructure/local-path/` and is not the default; k3s's own copy is disabled because k3s re-marked it as default on every restart. The cutover order is in `infrastructure/local-path/README.md`.
+
 ---
 
 ## Apply
