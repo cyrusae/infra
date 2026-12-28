@@ -119,6 +119,74 @@ tests:
         eval_time: 30m
         exp_samples: []
 
+  - name: the bot unreachable, with calls getting no answer, alerts while they keep failing
+    interval: 1m
+    input_series:
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="asks",outcome="ok"}'
+        values: '5x60'
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="status",outcome="no_answer"}'
+        values: '0x10 1+1x20 21x29'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 10m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{value: 1}]
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 55m
+        exp_samples: []
+
+  - name: the bot refusing a card that is too long, or the dev copy failing, is not an outage
+    interval: 1m
+    input_series:
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="preview",outcome="refused_422"}'
+        values: '0+1x60'
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="dev",operation="asks",outcome="no_answer"}'
+        values: '0+1x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: the bot answering with a server error
+    interval: 1m
+    input_series:
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="notices",outcome="refused_502"}'
+        values: '0+1x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{value: 1}]
+
+  - name: something owed to the channel for ten minutes, then delivered
+    interval: 1m
+    input_series:
+      - series: 'belt_undelivered{job="belt",deployment_environment_name="prod"}'
+        values: '0x5 2x20 0x20'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 12m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 17m
+        exp_samples: [{value: 1}]
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: a message delivered within a few minutes, and the dev copy owing something, alert nobody
+    interval: 1m
+    input_series:
+      - series: 'belt_undelivered{job="belt",deployment_environment_name="prod"}'
+        values: '0x5 1x4 0x40'
+      - series: 'belt_undelivered{job="belt",deployment_environment_name="dev"}'
+        values: '3x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
   - name: a lot paused with no answer reminds after six hours, and clears once answered
     interval: 5m
     input_series:

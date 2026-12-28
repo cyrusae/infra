@@ -38,6 +38,36 @@ spec:
               belt is running but can't record or approve anything. BeltDbDown
               says whether Postgres itself is down; if it isn't, look at belt's
               log for the connection error.
+        - alert: BeltCannotReachBot
+          # belt's calls to the approval bot are getting no usable answer. A
+          # refusal the bot chose to give (a 4xx) is not counted. This alert
+          # reaches Discord through Alertmanager, not through the bot.
+          expr: >-
+            sum(increase(belt_bot_calls_total{job="belt",deployment_environment_name="prod",outcome!="ok",outcome!~"refused_4.."}[15m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: belt cannot reach the approval bot
+            description: >-
+              Nothing new can be asked or approved until it can. Stopping still
+              works without it: `kubectl -n belt exec deploy/belt -c belt --
+              python -m belt.stop status`. Look at `kubectl -n rtfc get pods`
+              and RtfcGatewayDisconnected.
+        - alert: BeltUndelivered
+          # A cancel notice, a card's new footer or a pause question that belt
+          # has not been able to hand to the bot. belt retries every minute.
+          expr: max(belt_undelivered{job="belt",deployment_environment_name="prod"}) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: belt has had something for the approvals channel for 10 minutes and can't deliver it
+            description: >-
+              {{ $value }} message(s) are waiting. If one is a pause question,
+              a lot is stopped and you haven't been asked about it. `python -m
+              belt.stop status` (see BeltCannotReachBot) shows what is running;
+              the messages are delivered by themselves once the bot is back.
         - alert: BeltLotWaitingOnYou
           # belt pauses a lot after repeated failures and asks on Discord. The
           # question never expires, so this is the reminder.

@@ -27,7 +27,7 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `deployment.yaml`, `service.yaml` | belt itself, one pod, reachable only inside the cluster | brings the schema up to date before it starts |
 | `belt-secrets.sealed.yaml` | the Secret `belt-secrets` | the two tokens shared with the approval bot, and the API keys |
 | `networkpolicy.yaml` | limits on belt's pods | in from the bot only; out to DNS, the database, the bot, telemetry and HTTPS |
-| `prometheusrule.yaml` | four alerts from belt's own metrics | down, can't reach its database, a lot waiting on you, a batch overdue |
+| `prometheusrule.yaml` | six alerts from belt's own metrics | down, can't reach its database, can't reach the bot, something undelivered, a lot waiting on you, a batch overdue |
 
 From `database.yaml`, CNPG makes the rest:
 
@@ -108,9 +108,21 @@ Agents then use `http://localhost:8000` with their own belt token. To make a tok
 kubectl -n belt exec deploy/belt -c belt -- python -m belt.clients add <name> --write --project <project>
 ```
 
+### Stopping it yourself
+
+Starting anything needs your tap through the approval bot. Stopping never needs the bot, or an agent:
+
+```sh
+kubectl -n belt exec deploy/belt -c belt -- python -m belt.stop status
+kubectl -n belt exec deploy/belt -c belt -- python -m belt.stop cancel <plan> "why"
+kubectl -n belt exec deploy/belt -c belt -- python -m belt.stop pause-all "why"
+```
+
+These take effect before they return. Requests already sent, and batches at a provider, are not recalled; `status` and `cancel` say how much may still come in. A paused plan resumes only by the Resume button on its card. If the bot is down, belt keeps the notice and posts it when the bot is back, saying when the stop really happened.
+
 ### Alerts
 
-`prometheusrule.yaml` (belt) and `monitoring.yaml` (the database) hold six alerts. `alerts.test.yaml` has cases for each: when it must fire, when it must not, and that the dev copy never sets one off. After changing a rule, run them (needs only Docker):
+`prometheusrule.yaml` (belt) and `monitoring.yaml` (the database) hold eight alerts. `alerts.test.yaml` has cases for each: when it must fire, when it must not, and that the dev copy never sets one off. After changing a rule, run them (needs only Docker):
 
 ```sh
 apps/belt/test-alerts.sh

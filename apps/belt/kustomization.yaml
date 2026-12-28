@@ -24,7 +24,7 @@ components:
 
 images:
   - name: registry.dawnfire.casa/belt
-    newTag: "3a31488"
+    newTag: "49a0c09"
 
 labels:
   - includeSelectors: false
