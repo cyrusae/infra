@@ -25,6 +25,7 @@ How they fit together:
 - **A folder in `apps/` or `infrastructure/` does nothing by itself.** Flux ignores it until a file in `clusters/babbage/` points at it.
 - **One service can span folders.** Longhorn is installed by `terraform/01-longhorn`, and its web UI is exposed by `infrastructure/longhorn-ui`.
 - **Secrets are committed only when encrypted:** `*.sealed.yaml` for the cluster, `vault.yml` for Ansible. The `*.example` files show which values you need to supply.
+- **The Cloudflare tunnel isn't managed from here.** It was set up by hand on Babbage. See "Cloudflare side" in [`apps/claude-mcp/README.md`](apps/claude-mcp/README.md).
 
 The trees below stop at folders on purpose. For what's inside one, read its own README or the comments at the top of its main file. If a tree disagrees with the repo, the repo is right.
 
