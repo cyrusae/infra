@@ -1,0 +1,88 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rtfc
+  annotations:
+    # The config file and tokens are read once at startup; restart the pod
+    # when either Secret changes.
+    reloader.stakater.com/auto: "true"
+spec:
+  # Never more than one, and Recreate so there are never two for a moment:
+  # Discord sends every button tap to every connected copy of the bot, and
+  # each copy would forward it to the caller.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rtfc
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rtfc
+    spec:
+      # The bot never talks to the Kubernetes API, so it gets no token for it.
+      automountServiceAccountToken: false
+      # The image is built for amd64 only (babbage buildx builder).
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rtfc
+          # Built from the rtfc repo with the babbage buildx builder;
+          # tag = rtfc commit. Bump newTag in kustomization.yaml.
+          image: registry.dawnfire.casa/rtfc
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: RTFC_CONFIG
+              value: /etc/rtfc/config.toml
+          envFrom:
+            # Where telemetry goes (components/otel).
+            - configMapRef:
+                name: otel-env
+            - secretRef:
+                name: rtfc-tokens
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          # Ready only once the Discord gateway is connected.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/rtfc
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          secret:
+            secretName: rtfc-config
+        - name: tmp
+          emptyDir: {}
