@@ -113,9 +113,29 @@ kubectl -n belt exec deploy/belt -c belt -- python -m belt.clients add <name> --
 
 `https://belt.dawnfire.casa/panel`, behind the tinyauth login. It shows each live plan, what is sending, what was spent and set aside, recent events and registered protocols, and has three kinds of button: pause everything, cancel a plan, halt a lot. Each takes a second tap and a reason. It can start nothing: resume, approve and grant stay in Discord. It shows no prompts or answers, and works when the approval bot is down.
 
-**It is only as reachable as `dawnfire.casa` is.** Today every name under it resolves to Traefik's address on the home network (192.168.4.240), so the page opens from home or over Tailscale and not from plain cell data. Making it reachable from anywhere is a separate decision about putting one address on the public internet.
+**Out of the box it opens only from home or over Tailscale.** Every name under `dawnfire.casa` resolves to Traefik's address on the home network (192.168.4.240). To open it from plain cell data it has to go through the Cloudflare tunnel; see "Reaching the page from anywhere" below. That part is by hand and is not done by merging this folder.
 
 tinyauth is the only lock on it. belt adds what it can (a stop needs a fresh token from the page, a reason and a second step; a request from another site is refused; the page answers only for its own host name), but removing the middleware annotation from `ingress.yaml` would let anyone who can reach the address stop belt.
+
+### Reaching the page from anywhere (Cloudflare side, by hand)
+
+Not done yet. This uses the existing tunnel on Babbage (`/etc/cloudflared/config.yml`, the one `apps/claude-mcp` uses); its README has the gotchas from the first time.
+
+**Two hostnames have to go through the tunnel, not one.** The page is behind tinyauth, and tinyauth sends a browser with no session to `auth.dawnfire.casa` to sign in. From cell data that name also resolves to the home network today, so the sign-in page would never load. Route both:
+
+- `belt.dawnfire.casa`: the page.
+- `auth.dawnfire.casa`: tinyauth's sign-in.
+
+In this order, for each hostname:
+
+1. **An Access application first** (self-hosted), with a policy that lets in only you by identity (your email, with whatever sign-in method Access is set up for). Not a service token: this one is for a browser. A routed hostname with no Access app in front is open to anyone.
+2. **The tunnel rule** in `/etc/cloudflared/config.yml`: the hostname, the service pointing at Traefik as the other rules do, `originServerName` set to that hostname, and an `access:` block with `required: true`, `teamName: dawnfire` and that application's own AUD tag.
+3. **`cloudflared tunnel route dns <tunnel> <hostname>`**, which makes a record for that one name ahead of the wildcard.
+4. **Restart cloudflared.** It reads the file only at start.
+
+Then, from a phone on cellular with Tailscale off: open `https://belt.dawnfire.casa/panel`. Expect Cloudflare's sign-in, then tinyauth's, then the page. From a computer, `curl --doh-url https://1.1.1.1/dns-query -I https://belt.dawnfire.casa/panel` should answer with Access's redirect, not the page and not a timeout.
+
+What this exposes: tinyauth's sign-in and the break-glass page, each behind Access. `auth.dawnfire.casa` also guards the Longhorn UI, but Longhorn's own hostname is not routed, so it stays home-only. At home, Pi-hole's wildcard still sends both names straight to Traefik, so nothing changes there.
 
 ### Stopping it from a terminal
 
