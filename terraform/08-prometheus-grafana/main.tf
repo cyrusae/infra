@@ -25,6 +25,7 @@ resource "helm_release" "kube_prometheus_stack" {
     local.helm_values,
     local.alertmanager_values,
     local.custom_rules_values,
+    local.node_updates_values,
   ]
 }
 

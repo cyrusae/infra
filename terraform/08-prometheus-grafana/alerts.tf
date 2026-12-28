@@ -18,6 +18,12 @@ route = {
               group_wait      = "0s"
               group_interval  = "1m"
               repeat_interval = "2m"
+            },
+            {
+              # Not urgent, so not twice a day.
+              matchers        = ["alertname = \"NodeRebootRequired\""]
+              receiver        = "discord"
+              repeat_interval = "72h"
             }
           ]
         }

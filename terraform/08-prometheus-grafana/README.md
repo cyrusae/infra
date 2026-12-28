@@ -117,6 +117,20 @@ terraform apply
 
 ---
 
+## Reboot alert
+
+`NodeRebootRequired` fires when a node has waited more than 3 days for a reboot, and repeats every 3 days instead of twice a day. The rule and the node-exporter setting it needs are in `node-updates.tf`.
+
+The number comes from the node itself: `site.yml` installs a timer that writes `/var/lib/node_exporter/textfile_collector/reboot_required.prom`. So **run `site.yml` on every node in the cluster before applying this**. A node without that folder sets off `NodeTextFileCollectorScrapeError` instead.
+
+To check it, paste this into Prometheus. Every node should show, with 1 if it's waiting for a reboot:
+
+```promql
+node_reboot_required
+```
+
+---
+
 ## Variables
 
 | Variable | Default | Description |
