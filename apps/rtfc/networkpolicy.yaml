@@ -18,6 +18,10 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: belt
+        # belt's Skaffold copy.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: belt-dev
       ports:
         - port: 8000
           protocol: TCP
@@ -61,6 +65,10 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: belt
+        # belt's Skaffold copy.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: belt-dev
       ports:
         - port: 8000
           protocol: TCP

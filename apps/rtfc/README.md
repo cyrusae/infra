@@ -2,7 +2,9 @@
 
 The Discord approval bot: callers (belt today, the homelab gate later) send it
 approval cards over HTTP, it posts them to Discord and forwards button taps
-back. Source: the `rtfc` repo; its `docs/CONTRACT.md` is the guide for callers.
+back. belt's Skaffold copy in `belt-dev` is a caller of its own, `belt-dev`,
+with the tokens from that namespace's `belt-secrets`; if that secret is
+remade with new values, reseal them here ("Changing a token"). Source: the `rtfc` repo; its `docs/CONTRACT.md` is the guide for callers.
 
 Callers reach it at `http://rtfc.rtfc.svc:8000`. There is no Ingress, on
 purpose: the bot connects outward to Discord and needs no public endpoint.
