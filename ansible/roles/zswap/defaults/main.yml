@@ -1,0 +1,23 @@
+---
+# roles/zswap/defaults/main.yml
+# Override any of these for one node in inventory/host_vars/<node>.yml.
+
+# The off switch. false writes the "off" setting to the node; it doesn't just
+# skip the role, so a node that already has zswap on gets it turned off.
+# Worth using on a node with a suspect CPU: on Ubuntu 24.04's kernel, a page
+# that doesn't decompress correctly is a kernel error, not one failed program.
+zswap_enabled: true
+
+# How pages are compressed. zstd squeezes hardest; lz4 is lighter on the CPU
+# and squeezes less. Ubuntu's own default, lzo, is close to lz4.
+zswap_compressor: zstd
+
+# How compressed pages are packed in RAM. Only kernels before 6.18 have the
+# choice (Ubuntu 24.04), and there Ubuntu defaults to zbud, which never fits
+# more than two pages in the space of one. Newer kernels (26.04) always use
+# zsmalloc; the role leaves this setting out when the kernel doesn't have it.
+zswap_zpool: zsmalloc
+
+# The most RAM the compressed pages may take, in percent. A ceiling, not a
+# reservation: it's zero until the node swaps. 20 is the kernel's default.
+zswap_max_pool_percent: 20

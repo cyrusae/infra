@@ -37,6 +37,19 @@
     - storage
 
 # -------------------------------------------------------
+# All nodes: zswap (compress swapped-out memory in RAM before using the disk)
+# Takes effect at once, no reboot. Turn it off for one node with
+# zswap_enabled: false in its host_vars. Just this play:
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags zswap --ask-vault-pass
+# -------------------------------------------------------
+- name: Compressed swap -- all nodes
+  hosts: homelab_nodes
+  tags: zswap
+
+  roles:
+    - zswap
+
+# -------------------------------------------------------
 # All nodes: network identity and DNS
 # DHCP client ID = MAC, optional fixed MAC on the wired NIC,
 # public DNS instead of the in-cluster Pi-hole, resolv.conf -> stub.

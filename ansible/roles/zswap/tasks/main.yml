@@ -1,0 +1,92 @@
+---
+# roles/zswap/tasks/main.yml
+# Turns on zswap: pages the kernel wants to swap out are compressed and kept in
+# RAM first. They only go to the swap file on disk when that space fills up or
+# RAM is still short. It takes effect at once, with no reboot.
+# Off switch: zswap_enabled: false in host_vars.
+#
+# Why not the kernel command line (zswap.enabled=1 in GRUB), as most guides do:
+#   - babbage_quirks and laptop each rewrite the whole GRUB line. A third writer
+#     would fight them, and losing isolcpus on Babbage means crashes.
+#   - zstd is a module that isn't loaded yet when the command line is read, so
+#     the kernel would fall back to lzo.
+# systemd-tmpfiles writes the same settings a few seconds into boot instead.
+#
+# What it does for k3s: helps the OS, k3s and etcd, but not pods. The kubelet
+# keeps pods out of swap unless memorySwap is configured, and it isn't here.
+#
+# Check it's on:       grep . /sys/module/zswap/parameters/*
+# Check it's working:  grep -i zswap /proc/meminfo   (0 kB until the node swaps)
+#   Zswapped is what was swapped out, Zswap is the RAM it takes compressed.
+
+- name: Write the zswap settings
+  ansible.builtin.template:
+    src: zswap.conf.j2
+    dest: /etc/tmpfiles.d/zswap.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+# -H names the file even when there's only one. grep exits 2 when a setting is
+# missing, which is normal for zpool on 26.04.
+- name: Read what the kernel is using now
+  ansible.builtin.command: >-
+    grep -Hs . {{ ['zpool', 'compressor', 'max_pool_percent', 'enabled']
+                 | map('regex_replace', '^', '/sys/module/zswap/parameters/') | join(' ') }}
+  register: zswap_before
+  changed_when: false
+  failed_when: zswap_before.rc > 2
+  check_mode: false
+
+- name: Compare it with what this node should use
+  ansible.builtin.set_fact:
+    zswap_wanted: >-
+      {{
+        ({'compressor': zswap_compressor, 'max_pool_percent': zswap_max_pool_percent | string, 'enabled': 'Y'}
+         | combine({'zpool': zswap_zpool} if '/zpool:' in zswap_before.stdout else {}))
+        if zswap_enabled | bool else {'enabled': 'N'}
+      }}
+    zswap_running: >-
+      {{ dict(zswap_before.stdout_lines | map('regex_replace', '^.*/', '') | map('split', ':')) }}
+
+# Also puts back a setting that someone changed by hand since the last run.
+- name: Apply the zswap settings now
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/zswap.conf
+  become: true
+  changed_when: true
+  when: zswap_wanted.items() | difference(zswap_running.items()) | length > 0
+
+- name: Read the settings back
+  ansible.builtin.command: >-
+    grep -Hs . {{ zswap_wanted.keys() | map('regex_replace', '^', '/sys/module/zswap/parameters/') | join(' ') }}
+  register: zswap_after
+  changed_when: false
+  failed_when: zswap_after.rc > 2
+  when: not ansible_check_mode
+
+- name: Check that the kernel took them
+  ansible.builtin.assert:
+    that: item.value == zswap_now[item.key] | default('missing')
+    fail_msg: >-
+      zswap {{ item.key }} is {{ zswap_now[item.key] | default('missing') }}, not {{ item.value }}.
+      `sudo dmesg | grep zswap` on the node says why.
+    quiet: true
+  loop: "{{ zswap_wanted | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}={{ item.value }}"
+  vars:
+    zswap_now: "{{ dict(zswap_after.stdout_lines | map('regex_replace', '^.*/', '') | map('split', ':')) }}"
+  when: not ansible_check_mode
+
+# zswap sits in front of swap; it doesn't replace it. This role doesn't create
+# a swap file. Ubuntu Server's installer does (/swap.img), so a node without
+# one was probably set up that way on purpose.
+- name: Say so if this node has no swap
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} has no swap, so zswap is on but does nothing.
+      It starts working if swap is added later.
+  when:
+    - zswap_enabled | bool
+    - ansible_facts['swaptotal_mb'] | int == 0
