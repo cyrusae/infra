@@ -108,6 +108,14 @@ Agents then use `http://localhost:8000` with their own belt token. To make a tok
 kubectl -n belt exec deploy/belt -c belt -- python -m belt.clients add <name> --write --project <project>
 ```
 
+### Alerts
+
+`prometheusrule.yaml` (belt) and `monitoring.yaml` (the database) hold six alerts. `alerts.test.yaml` has cases for each: when it must fire, when it must not, and that the dev copy never sets one off. After changing a rule, run them (needs only Docker):
+
+```sh
+apps/belt/test-alerts.sh
+```
+
 ### Telemetry
 
 belt follows `components/otel`: traces and metrics as `job="belt"`, logs as JSON on stdout. A tap shows as one trace from rtfc into belt and back. Nothing in a prompt, an answer or a card goes on a span or a metric.
