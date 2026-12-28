@@ -25,7 +25,7 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `monitoring.yaml` | metrics and two alerts | tells you on Discord when the database is down or a dump is missed |
 | `dumps-shell.yaml` | nothing; you apply it by hand | a throwaway pod for restoring a dump |
 | `deployment.yaml`, `service.yaml` | belt itself, one pod | brings the schema up to date before it starts |
-| `ingress.yaml` | `belt.dawnfire.casa/panel` | the break-glass page, and nothing else of belt's. Its login is Cloudflare Access, checked by belt |
+| `ingress.yaml` | `belt.dawnfire.casa/panel` | the break-glass page, and nothing else of belt's. From outside its login is Cloudflare Access, checked by belt; from the home network it has none |
 | `belt-secrets.sealed.yaml` | the Secret `belt-secrets` | the two tokens shared with the approval bot, and the API keys |
 | `networkpolicy.yaml` | limits on belt's pods | in from the bot and from Traefik; out to DNS, the database, the bot, telemetry and HTTPS |
 | `prometheusrule.yaml` | six alerts from belt's own metrics | down, can't reach its database, can't reach the bot, something undelivered, a lot waiting on you, a batch overdue |
@@ -114,18 +114,28 @@ kubectl -n belt exec deploy/belt -c belt -- python -m belt.clients add <name> --
 
 `https://belt.dawnfire.casa/panel`. It shows each live plan, what is sending, what was spent and set aside, recent events and registered protocols, and has three kinds of button: pause everything, cancel a plan, halt a lot. Each takes a second tap and a reason. It can start nothing: resume, approve and grant stay in Discord. It shows no prompts or answers, and works when the approval bot is down.
 
-**The login is Cloudflare Access, and belt checks it itself.** Access puts a signed token on every request it lets through. belt verifies that token on every request to the page: signed by Cloudflare, for this application (its audience tag), for the `dawnfire` team, not expired. There is no tinyauth on this Ingress.
+**Two ways in, and belt decides which applies.**
 
-What follows from that:
+- **From outside (cell data, anywhere): Cloudflare Access.** Access signs you in and puts a signed token on every request it lets through. belt verifies that token itself: signed by Cloudflare, for this application (its audience tag), for the `dawnfire` team, not expired.
+- **From the home network or the tailnet: nothing.** There, Pi-hole sends the name straight to Traefik and the request never touches Cloudflare. belt lets it in with no sign-in. Being on the network is the login.
 
-- **The page only opens through Cloudflare,** from anywhere, including cell data. A request that reaches Traefik directly gets "Open this page through Cloudflare Access".
-- **At home, Pi-hole's wildcard sends `belt.dawnfire.casa` straight to Traefik,** so on the home network the page refuses you unless that one name is forwarded upstream in Pi-hole. On cellular, or anywhere else, it works. From a terminal at home, use the commands in the next section instead.
-- **Until the audience tag is set, the page refuses everyone.** A half-finished setup is closed, not open.
-- **It depends on Cloudflare.** If Access or the tunnel is down, the page is unreachable; the terminal commands below need neither.
+Why the second is sound, and what it costs:
+
+- A request that did not come through Cloudflare can only be from the home network or the tailnet: Traefik's address is private, and the tunnel refuses anything Access has not signed.
+- belt tells the two apart by the headers Cloudflare's edge adds to everything it carries, which someone on the internet cannot remove. So if the tunnel rule were ever set up without Access, those requests would still be refused by belt.
+- A token that is present must be valid. There is no falling back from a bad sign-in to "it's the home network".
+- **The cost: anything on the home Wi-Fi or the tailnet can press the stop buttons.** A guest's phone or a compromised gadget included. The buttons only stop things, which is why this was judged acceptable (Cyrus, 2026-12-27). Set `BELT_PANEL_TRUST_DIRECT` to `"off"` on the Deployment to require Access everywhere; at home the page then needs Pi-hole to forward this one name upstream.
+
+There is no tinyauth on this Ingress.
+
+Also:
+
+- **Before the Cloudflare side is set up, the page already works from home** and refuses everything from outside.
+- **If Cloudflare is down,** the page still works from home or over Tailscale, and the terminal commands below need neither.
 
 ### Setting the page up (Cloudflare side, by hand)
 
-Not done by merging this folder. It uses the existing tunnel on Babbage (`/etc/cloudflared/config.yml`, the one `apps/claude-mcp` uses); its README has the gotchas from the first time. One hostname, in this order:
+Needed for reaching the page from outside; from home it works without this. Not done by merging this folder. It uses the existing tunnel on Babbage (`/etc/cloudflared/config.yml`, the one `apps/claude-mcp` uses); its README has the gotchas from the first time. One hostname, in this order:
 
 1. **An Access application first** (self-hosted) for `belt.dawnfire.casa`, with a policy that lets in only you by identity. Not a service token: this one is for a browser. Copy its **audience (AUD) tag**.
 2. **Give belt the tag.** From the infra repo root, then commit and merge (Reloader restarts belt):
@@ -145,7 +155,7 @@ Then, from a phone on cellular with Tailscale off: open `https://belt.dawnfire.c
 ```sh
 # through Cloudflare, not signed in: Access's redirect, not the page
 curl --doh-url https://1.1.1.1/dns-query -sI https://belt.dawnfire.casa/panel | head -3
-# straight to Traefik, as the home network would: belt's own refusal (403)
+# straight to Traefik, as the home network does: the page (200)
 curl -sk --resolve belt.dawnfire.casa:443:192.168.4.240 -o /dev/null -w '%{http_code}\n' https://belt.dawnfire.casa/panel
 ```
 

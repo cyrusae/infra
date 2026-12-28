@@ -3,12 +3,13 @@
 # stop it (belt repo, src/belt/panel.py). The agent API and the bot's tap route
 # are not exposed; they stay inside the cluster.
 #
-# The login is Cloudflare Access, and belt checks it itself: every request must
-# carry the token Access puts on what it lets through, signed by Cloudflare for
-# this page (BELT_PANEL_ACCESS_TEAM and BELT_PANEL_ACCESS_AUD on the
-# Deployment). A request that gets here without going through Access, from the
-# home network for instance, is refused by belt. So there is no auth middleware
-# on this Ingress, on purpose. See README.md, "The break-glass page".
+# Who gets in is decided by belt, not by a middleware here, on purpose:
+#   - from outside, Cloudflare Access signs you in and belt verifies the token
+#     Access puts on each request (BELT_PANEL_ACCESS_TEAM, BELT_PANEL_ACCESS_AUD);
+#   - from the home network or the tailnet, where a request reaches Traefik
+#     without going through Cloudflare, belt lets it in with no sign-in
+#     (BELT_PANEL_TRUST_DIRECT).
+# See README.md, "The break-glass page".
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

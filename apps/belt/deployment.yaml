@@ -76,12 +76,20 @@ spec:
               value: "on"
             - name: BELT_PANEL_HOST
               value: belt.dawnfire.casa
-            # The page's login is Cloudflare Access, checked by belt itself. With
-            # the team set, a request without Access's token for this page is
-            # refused. The application's audience tag, BELT_PANEL_ACCESS_AUD,
-            # comes from belt-secrets; until it is there the page refuses everyone.
+            # From outside, the page's login is Cloudflare Access, checked by belt
+            # itself: anything Cloudflare carried must have Access's token for
+            # this page. The application's audience tag, BELT_PANEL_ACCESS_AUD,
+            # comes from belt-secrets; until it is there, nothing from outside
+            # gets in.
             - name: BELT_PANEL_ACCESS_TEAM
               value: dawnfire
+            # A request that did not come through Cloudflare at all can only be
+            # from the home network or the tailnet (Traefik's address is private,
+            # and the tunnel refuses what Access has not signed). Those are let in
+            # with no sign-in: being on the network is the login. Set to "off" to
+            # require Access everywhere.
+            - name: BELT_PANEL_TRUST_DIRECT
+              value: "on"
           envFrom:
             # Where telemetry goes (components/otel). First, so a later source
             # could override a value.
