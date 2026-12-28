@@ -69,20 +69,24 @@ Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod appli
 |---|---|
 | `BELT_BOT_TOKEN` | what belt sends to the approval bot. Must equal rtfc's `RTFC_TOKEN_BELT` |
 | `BELT_TAP_TOKEN` | what the bot sends to belt with a tap. Must equal rtfc's `RTFC_TAP_TOKEN_BELT` |
-| `OPENROUTER_API_KEY` | belt's key for OpenRouter. Keep a credit limit on it at OpenRouter: that limit is the floor under belt's own checks |
+| `OPENROUTER_API_KEY` | production's own key for OpenRouter, used by nothing else. Keep a credit limit on it at OpenRouter: that limit is the floor under belt's own checks |
 | `ANTHROPIC_API_KEY` | not used yet |
 | `BELT_PANEL_ACCESS_AUD` | the audience tag of the break-glass page's Access application. Added later; see "Setting the page up" |
 
-To make the whole secret, with two new random tokens and the keys from belt's `.env` (nothing is printed). From the infra repo root:
+**Production has its own OpenRouter key.** Not the dev copy's and not one used anywhere else: belt's bill check compares a key's usage with the runs belt sent on that key, so a shared key can never agree. Make it at OpenRouter with a credit limit sized to what you expect to spend before you would want to be asked; raise the limit there when a study needs more.
+
+To make the whole secret, with two new random tokens, the production OpenRouter key typed in (it is not shown), and the Anthropic key from belt's `.env`. Nothing is printed. From the infra repo root:
 
 ```sh
-{ printf 'BELT_BOT_TOKEN=%s\nBELT_TAP_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)"
-  grep -E '^(OPENROUTER_API_KEY|ANTHROPIC_API_KEY)=' ../belt/.env | awk -F= '!seen[$1]++'; } \
+read -rs -p "production OpenRouter key: " ORK; echo
+{ printf 'BELT_BOT_TOKEN=%s\nBELT_TAP_TOKEN=%s\nOPENROUTER_API_KEY=%s\n' \
+    "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$ORK"
+  grep -E '^ANTHROPIC_API_KEY=' ../belt/.env | awk -F= '!seen[$1]++'; } \
   | kubectl create secret generic belt-secrets -n belt --from-env-file=/dev/stdin --dry-run=client -o yaml \
-  | kubeseal --format yaml > apps/belt/belt-secrets.sealed.yaml
+  | kubeseal --format yaml > apps/belt/belt-secrets.sealed.yaml; unset ORK
 ```
 
-If a key in `.env` is written with quotes around it, take them off first: they would be sealed as part of the value.
+If the Anthropic key in `.env` is written with quotes around it, take them off first: they would be sealed as part of the value. To change the OpenRouter key later, merge just that key into the file (`--merge-into`, as in `apps/xteiro/README.md`).
 
 The two tokens then have to reach rtfc. Once this folder has been applied and the Secret exists on the cluster, copy them into rtfc's sealed file without printing them:
 
