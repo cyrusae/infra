@@ -89,17 +89,48 @@ The rules for the scheduler, controller manager and kube-proxy are turned off in
 
 Additional rules defined in this module:
 
-| Alert | Condition | Severity | Has data? |
+| Alert | Condition | Severity | Reads |
 | ------- | ----------- | ---------- | ---------- |
-| `PiholeDown` | Pi-hole deployment has 0 replicas for 2m | critical | Yes |
-| `LonghornVolumeActualSpaceUsedWarning` | Longhorn volume >80% full for 5m | warning | **No** |
-| `LonghornVolumeDegraded` | Longhorn volume robustness degraded for 5m | warning | **No** |
-| `CertExpiringIn14Days` | cert-manager cert expiring <14 days for 1h | warning | **No** |
-| `EtcdHighCommitDurations` | etcd p99 commit latency >250ms for 10m | warning | **No** |
+| `PiholeDown` | Pi-hole deployment has 0 replicas for 2m | critical | kube-state-metrics |
+| `VolumeOver80PercentFull` | A mounted volume's filesystem is >80% full for 5m | warning | the kubelet |
+| `LonghornVolumeDegraded` | Longhorn volume degraded for 5m | warning | Longhorn, through the `longhorn` ServiceMonitor |
+| `CertExpiringIn14Days` | cert-manager cert expiring <14 days for 1h | warning | cert-manager, through the `cert-manager` ServiceMonitor |
+| `EtcdHighCommitDurations` | etcd p99 commit latency >250ms for 10m | warning | etcd. **No data until you turn it on, below** |
 
-> **Four of these five can't fire (checked Dec 28, 2026).** Prometheus doesn't scrape Longhorn, cert-manager or etcd, so their metrics don't exist here and the rules have nothing to compare. Until that's set up, check those by hand: volumes in the Longhorn UI, certificates with `kubectl get certificates -A`.
+Both ServiceMonitors are in `values.tf` (`additionalServiceMonitors`). Longhorn's also needs the NetworkPolicy entry in `../01-longhorn`, so apply that module first.
 
-Once it has data, the etcd latency rule is tuned below the default kube-prometheus-stack threshold — it was an early indicator of the Feb 2026 cascade and worth catching sooner in a homelab context.
+The etcd rule was an early indicator of the Feb 2026 cascade. The chart has one with the same threshold, turned off in `values.tf` so one slow disk doesn't send two alerts.
+
+To check that an alert has data, paste the metric it reads into Prometheus. These should all return something:
+
+```promql
+longhorn_volume_robustness
+certmanager_certificate_expiration_timestamp_seconds
+etcd_disk_backend_commit_duration_seconds_bucket
+```
+
+### Turning on etcd metrics
+
+k3s runs etcd inside its own process and keeps its metrics on localhost. The Ansible k3s config templates set `etcd-expose-metrics: true`, which also serves them on the node's LAN address, but k3s only reads that when it starts. So, in this order:
+
+1. Write the config and restart k3s on Babbage. This is the same run and restart as step 1 of the cutover in `infrastructure/local-path/README.md`, so do them together. From `ansible/`:
+
+   ```bash
+   ansible-playbook -i inventory/hosts.ini site-k3s.yml --ask-vault-pass --limit babbage
+   ssh babbage sudo systemctl restart k3s
+   ```
+
+   The Kubernetes API is down while k3s restarts, and Babbage is the only server. Running pods stay up.
+
+2. Check from any machine on the LAN:
+
+   ```bash
+   curl -s http://192.168.4.82:2381/metrics | grep -c etcd_disk_backend_commit
+   ```
+
+3. Set `etcd_metrics_targets` in `variables.tf` to `["192.168.4.82"]`, commit it, and `terraform apply` here.
+
+Doing step 3 before step 1 makes Prometheus report etcd as down, with a critical alert. The chart's own etcd alerts (no leader, slow disk writes, database nearly full) start working at the same time as ours. When another server joins, add its IP.
 
 ---
 
@@ -134,6 +165,7 @@ terraform apply
 | `prometheus_retention` | `30d` | Prometheus data retention |
 | `prometheus_storage_size` | `20Gi` | Prometheus PVC size |
 | `grafana_storage_size` | `2Gi` | Grafana PVC size |
+| `etcd_metrics_targets` | `[]` | LAN IPs of the k3s servers to scrape etcd metrics from (see "Turning on etcd metrics") |
 | `thanos_sidecar_enabled` | `true` | Not used by the module; the sidecar is always on |
 | `thanos_object_store_config` | `""` | Thanos objstore YAML — empty = no-op mode |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |

@@ -63,8 +63,9 @@ resource "kubernetes_storage_class_v1" "longhorn_bulk" {
       # re-applied that default on every restart, so this only sticks with
       # k3s's local-storage disabled (Ansible k3s config templates) and
       # local-path run by Flux instead (infrastructure/local-path/, not the
-      # default). Apply this AFTER k3s's copy is gone, so there is never a
-      # moment with two defaults: infrastructure/local-path/README.md, step 2.
+      # default). Safe to apply before k3s's copy is gone: with two defaults
+      # Kubernetes uses the newer class, and this one is newer. Apply it before
+      # 01-longhorn turns off the chart's own default, though; see README.
       "storageclass.kubernetes.io/is-default-class" = "true"
     }
   }
