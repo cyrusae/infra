@@ -1,0 +1,33 @@
+---
+# The break-glass page, and only that: /panel shows what belt is running and can
+# stop it (belt repo, src/belt/panel.py). The agent API and the bot's tap route
+# are not exposed; they stay inside the cluster.
+#
+# belt has no login of its own for this page. tinyauth is the login: without
+# the middleware below, anyone who can reach this address can stop belt.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: belt-panel
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    # Cookie login from apps/tinyauth (<namespace>-<middleware name>@kubernetescrd).
+    traefik.ingress.kubernetes.io/router.middlewares: tinyauth-forward-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - belt.dawnfire.casa
+      secretName: belt-panel-tls
+  rules:
+    - host: belt.dawnfire.casa
+      http:
+        paths:
+          - path: /panel
+            pathType: Prefix
+            backend:
+              service:
+                name: belt
+                port:
+                  number: 8000

@@ -13,12 +13,24 @@ spec:
       app.kubernetes.io/name: belt
   policyTypes: [Ingress, Egress]
   ingress:
-    # Only the approval bot calls belt from inside the cluster (taps). A
-    # port-forward arrives inside the pod and isn't affected.
+    # The approval bot calls belt from inside the cluster (taps). A port-forward
+    # arrives inside the pod and isn't affected.
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: rtfc
+      ports:
+        - port: 8000
+          protocol: TCP
+    # Traefik, for the break-glass page (ingress.yaml). Traefik only routes
+    # /panel here, after tinyauth has let the request through.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
       ports:
         - port: 8000
           protocol: TCP

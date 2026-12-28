@@ -16,6 +16,7 @@ resources:
   - belt-secrets.sealed.yaml
   - deployment.yaml
   - service.yaml
+  - ingress.yaml
   - prometheusrule.yaml
 
 # OTLP endpoint and friends, as the otel-env ConfigMap (see its README).
@@ -24,7 +25,7 @@ components:
 
 images:
   - name: registry.dawnfire.casa/belt
-    newTag: "49a0c09"
+    newTag: "9e687fe"
 
 labels:
   - includeSelectors: false

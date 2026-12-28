@@ -24,9 +24,10 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `backup.yaml` | a nightly dump at 3:15 AM and the 20Gi volume it lands on | a way back from a mistake; keeps 7 |
 | `monitoring.yaml` | metrics and two alerts | tells you on Discord when the database is down or a dump is missed |
 | `dumps-shell.yaml` | nothing; you apply it by hand | a throwaway pod for restoring a dump |
-| `deployment.yaml`, `service.yaml` | belt itself, one pod, reachable only inside the cluster | brings the schema up to date before it starts |
+| `deployment.yaml`, `service.yaml` | belt itself, one pod | brings the schema up to date before it starts |
+| `ingress.yaml` | `belt.dawnfire.casa/panel`, behind tinyauth | the break-glass page, and nothing else of belt's |
 | `belt-secrets.sealed.yaml` | the Secret `belt-secrets` | the two tokens shared with the approval bot, and the API keys |
-| `networkpolicy.yaml` | limits on belt's pods | in from the bot only; out to DNS, the database, the bot, telemetry and HTTPS |
+| `networkpolicy.yaml` | limits on belt's pods | in from the bot and from Traefik; out to DNS, the database, the bot, telemetry and HTTPS |
 | `prometheusrule.yaml` | six alerts from belt's own metrics | down, can't reach its database, can't reach the bot, something undelivered, a lot waiting on you, a batch overdue |
 
 From `database.yaml`, CNPG makes the rest:
@@ -108,7 +109,15 @@ Agents then use `http://localhost:8000` with their own belt token. To make a tok
 kubectl -n belt exec deploy/belt -c belt -- python -m belt.clients add <name> --write --project <project>
 ```
 
-### Stopping it yourself
+### The break-glass page
+
+`https://belt.dawnfire.casa/panel`, behind the tinyauth login. It shows each live plan, what is sending, what was spent and set aside, recent events and registered protocols, and has three kinds of button: pause everything, cancel a plan, halt a lot. Each takes a second tap and a reason. It can start nothing: resume, approve and grant stay in Discord. It shows no prompts or answers, and works when the approval bot is down.
+
+**It is only as reachable as `dawnfire.casa` is.** Today every name under it resolves to Traefik's address on the home network (192.168.4.240), so the page opens from home or over Tailscale and not from plain cell data. Making it reachable from anywhere is a separate decision about putting one address on the public internet.
+
+tinyauth is the only lock on it. belt adds what it can (a stop needs a fresh token from the page, a reason and a second step; a request from another site is refused; the page answers only for its own host name), but removing the middleware annotation from `ingress.yaml` would let anyone who can reach the address stop belt.
+
+### Stopping it from a terminal
 
 Starting anything needs your tap through the approval bot. Stopping never needs the bot, or an agent:
 
@@ -237,6 +246,7 @@ Then `kubectl -n belt delete pod dumps-shell`.
 
 ## Not here yet
 
-- **An address outside the cluster.** Agents reach belt through a port-forward. An ingress would need its own decision about who may call it.
+- **An address for agents outside the cluster.** Agents reach belt through a port-forward. Only the break-glass page has an Ingress.
+- **A way to reach the break-glass page from plain cell data.** See "The break-glass page".
 - **Barman**, until Garage exists. Adding it later is a new block in `database.yaml` and doesn't touch the data.
 - **A second instance**, until Turing is a node. Then set `instances: 2` and `enablePDB: true`.

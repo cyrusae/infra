@@ -70,6 +70,12 @@ spec:
             # "belt", which is belt's default name for itself.
             - name: BELT_BOT_URL
               value: http://rtfc.rtfc.svc:8000
+            # The break-glass page (ingress.yaml). It answers only for this host,
+            # so a request that reached the pod some other way gets nothing.
+            - name: BELT_PANEL
+              value: "on"
+            - name: BELT_PANEL_HOST
+              value: belt.dawnfire.casa
           envFrom:
             # Where telemetry goes (components/otel). First, so a later source
             # could override a value.
