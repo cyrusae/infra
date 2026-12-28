@@ -1,0 +1,96 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kured
+  namespace: flux-system
+spec:
+  interval: 1h
+  releaseName: kured
+  targetNamespace: kured
+  storageNamespace: kured
+  chart:
+    spec:
+      chart: kured
+      # Latest as of Dec 28, 2026. Installs kured 1.23.0, which is tested on
+      # Kubernetes 1.35 and 1.36 and lists 1.37 as untested. Each kured
+      # release covers about two Kubernetes minors, so check this one when
+      # k3s_version moves.
+      version: "6.1.0"
+      sourceRef:
+        kind: HelmRepository
+        name: kubereboot
+        namespace: flux-system
+      interval: 24h
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # Which nodes. kured can only reboot a node its pod runs on, so this is the
+    # whole safety story for Babbage: no pod, no reboot. While Babbage is the
+    # only server, rebooting it takes the cluster and house DNS down, and
+    # ansible/ops-reboot.yml checks etcd and takes a snapshot first.
+    #
+    # The second line is a per-node opt-out. NotIn also matches nodes without
+    # the label, so a new worker is covered until you say otherwise.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: DoesNotExist
+                - key: dawnfire.casa/auto-reboot
+                  operator: NotIn
+                  values: ["false"]
+
+    configuration:
+      # When. Late morning, so you're likely to be up if a laptop doesn't come
+      # back, and nothing lights up the bedroom at night. Each node checks
+      # about once an hour, which makes three tries a day.
+      startTime: "10:00"
+      endTime: "13:00"
+      timeZone: America/Los_Angeles
+      period: 1h
+
+      # Ubuntu's flag, plus a brake: only a node that has been up for 20 hours
+      # (72000 seconds). The flag normally goes away with the reboot, but if a
+      # broken package kept putting it back, this caps it at one reboot a day.
+      # The chart only passes a command when the file check is off.
+      useRebootSentinelHostPath: false
+      rebootSentinel: ""
+      rebootSentinelCommand: >-
+        sh -c 'test -e /run/reboot-required && read -r up _ </proc/uptime
+        && test ${up%.*} -ge 72000'
+
+      # One at a time. The next node waits 5 minutes after the last one is
+      # back. No lockTtl on purpose: if a node never comes back, it keeps the
+      # lock and no other node reboots until you look (README.md).
+      concurrency: 1
+      lockReleaseDelay: 5m
+
+      # Also hold off while any node is down for another reason. kured asks
+      # Prometheus, and counts the alert from the first minute, before it would
+      # reach Discord. If Prometheus doesn't answer, nothing reboots. A
+      # cordoned node doesn't count, so `kubectl cordon` a laptop you mean to
+      # leave off.
+      prometheusUrl: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
+      alertFilterRegexp: ^KubeNodeNotReady$
+      alertFilterMatchOnly: true
+
+      # Give up on a node that can't be emptied in 10 minutes and let pods back
+      # on, instead of rebooting anyway. The default is to wait forever, with
+      # the node closed to new pods. The likely cause is Longhorn protecting
+      # the last healthy copy of a volume.
+      drainTimeout: 10m
+      forceReboot: false
+
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi

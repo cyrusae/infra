@@ -24,6 +24,8 @@
 #   - dawnfire.casa/storage: the CNPG Clusters' nodeSelector, so Postgres never
 #     lands on a Wi-Fi laptop. Not Longhorn's create-default-disk label, which only
 #     matters at registration.
+#   - dawnfire.casa/auto-reboot: "false" keeps kured from rebooting the node
+#     after updates (infrastructure/kured). Control-plane nodes don't need it.
 
 # YAML reads an unquoted true as a boolean, which would become the label value
 # "True", and Kubernetes compares label values exactly, so a nodeSelector on

@@ -55,7 +55,8 @@
 # updates through the -security pocket, which unattended-upgrades installs by
 # default. Upgrading the driver's user-space libraries while the old kernel
 # module is still loaded breaks nvidia-smi and GPU pods ("Driver/library
-# version mismatch") until the next reboot, and nothing reboots these nodes.
+# version mismatch") until the next reboot. Babbage only reboots when you do
+# it, and kured (infrastructure/kured) can take a day or more on a worker.
 #
 # This is a blocklist, not `apt-mark hold`: a hold would also stop the
 # common role's dist-upgrade and ubuntu-drivers, so the driver would never be

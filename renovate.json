@@ -260,6 +260,19 @@
       "prBodyNotes": [
         "⚠️ **Upgrade order.** Check that the new operator supports the running k3s minor (CloudNativePG docs, \"Supported releases\"). Upgrading the operator can restart every database it runs."
       ]
+    },
+    {
+      "description": "kured: each release covers about two Kubernetes minors.",
+      "matchPackageNames": [
+        "kured"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "prBodyNotes": [
+        "Check that the new kured lists the running k3s minor as supported (its release notes, \"Kubernetes\" section). A new chart can also rename settings, and the ones in `infrastructure/kured/helmrelease.yaml` are what keep Babbage from being rebooted."
+      ]
     }
   ]
 }
