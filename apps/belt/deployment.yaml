@@ -76,12 +76,19 @@ spec:
               value: "on"
             - name: BELT_PANEL_HOST
               value: belt.dawnfire.casa
+            # The page's login is Cloudflare Access, checked by belt itself. With
+            # the team set, a request without Access's token for this page is
+            # refused. The application's audience tag, BELT_PANEL_ACCESS_AUD,
+            # comes from belt-secrets; until it is there the page refuses everyone.
+            - name: BELT_PANEL_ACCESS_TEAM
+              value: dawnfire
           envFrom:
             # Where telemetry goes (components/otel). First, so a later source
             # could override a value.
             - configMapRef:
                 name: otel-env
-            # BELT_BOT_TOKEN, BELT_TAP_TOKEN, OPENROUTER_API_KEY, ANTHROPIC_API_KEY.
+            # BELT_BOT_TOKEN, BELT_TAP_TOKEN, OPENROUTER_API_KEY, ANTHROPIC_API_KEY,
+            # and BELT_PANEL_ACCESS_AUD once the Access application exists.
             - secretRef:
                 name: belt-secrets
           resources:

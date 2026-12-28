@@ -23,7 +23,7 @@ spec:
         - port: 8000
           protocol: TCP
     # Traefik, for the break-glass page (ingress.yaml). Traefik only routes
-    # /panel here, after tinyauth has let the request through.
+    # /panel here, and belt itself checks each request's Cloudflare sign-in.
     - from:
         - namespaceSelector:
             matchLabels:

@@ -3,8 +3,12 @@
 # stop it (belt repo, src/belt/panel.py). The agent API and the bot's tap route
 # are not exposed; they stay inside the cluster.
 #
-# belt has no login of its own for this page. tinyauth is the login: without
-# the middleware below, anyone who can reach this address can stop belt.
+# The login is Cloudflare Access, and belt checks it itself: every request must
+# carry the token Access puts on what it lets through, signed by Cloudflare for
+# this page (BELT_PANEL_ACCESS_TEAM and BELT_PANEL_ACCESS_AUD on the
+# Deployment). A request that gets here without going through Access, from the
+# home network for instance, is refused by belt. So there is no auth middleware
+# on this Ingress, on purpose. See README.md, "The break-glass page".
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -12,8 +16,6 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    # Cookie login from apps/tinyauth (<namespace>-<middleware name>@kubernetescrd).
-    traefik.ingress.kubernetes.io/router.middlewares: tinyauth-forward-auth@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:

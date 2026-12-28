@@ -25,7 +25,7 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `monitoring.yaml` | metrics and two alerts | tells you on Discord when the database is down or a dump is missed |
 | `dumps-shell.yaml` | nothing; you apply it by hand | a throwaway pod for restoring a dump |
 | `deployment.yaml`, `service.yaml` | belt itself, one pod | brings the schema up to date before it starts |
-| `ingress.yaml` | `belt.dawnfire.casa/panel`, behind tinyauth | the break-glass page, and nothing else of belt's |
+| `ingress.yaml` | `belt.dawnfire.casa/panel` | the break-glass page, and nothing else of belt's. Its login is Cloudflare Access, checked by belt |
 | `belt-secrets.sealed.yaml` | the Secret `belt-secrets` | the two tokens shared with the approval bot, and the API keys |
 | `networkpolicy.yaml` | limits on belt's pods | in from the bot and from Traefik; out to DNS, the database, the bot, telemetry and HTTPS |
 | `prometheusrule.yaml` | six alerts from belt's own metrics | down, can't reach its database, can't reach the bot, something undelivered, a lot waiting on you, a batch overdue |
@@ -63,7 +63,7 @@ Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod appli
 
 ### Secrets
 
-`belt-secrets` holds four values:
+`belt-secrets` holds four values to begin with, and a fifth once the break-glass page is set up:
 
 | Key | What it is |
 |---|---|
@@ -71,6 +71,7 @@ Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod appli
 | `BELT_TAP_TOKEN` | what the bot sends to belt with a tap. Must equal rtfc's `RTFC_TAP_TOKEN_BELT` |
 | `OPENROUTER_API_KEY` | belt's key for OpenRouter. Keep a credit limit on it at OpenRouter: that limit is the floor under belt's own checks |
 | `ANTHROPIC_API_KEY` | not used yet |
+| `BELT_PANEL_ACCESS_AUD` | the audience tag of the break-glass page's Access application. Added later; see "Setting the page up" |
 
 To make the whole secret, with two new random tokens and the keys from belt's `.env` (nothing is printed). From the infra repo root:
 
@@ -111,31 +112,44 @@ kubectl -n belt exec deploy/belt -c belt -- python -m belt.clients add <name> --
 
 ### The break-glass page
 
-`https://belt.dawnfire.casa/panel`, behind the tinyauth login. It shows each live plan, what is sending, what was spent and set aside, recent events and registered protocols, and has three kinds of button: pause everything, cancel a plan, halt a lot. Each takes a second tap and a reason. It can start nothing: resume, approve and grant stay in Discord. It shows no prompts or answers, and works when the approval bot is down.
+`https://belt.dawnfire.casa/panel`. It shows each live plan, what is sending, what was spent and set aside, recent events and registered protocols, and has three kinds of button: pause everything, cancel a plan, halt a lot. Each takes a second tap and a reason. It can start nothing: resume, approve and grant stay in Discord. It shows no prompts or answers, and works when the approval bot is down.
 
-**Out of the box it opens only from home or over Tailscale.** Every name under `dawnfire.casa` resolves to Traefik's address on the home network (192.168.4.240). To open it from plain cell data it has to go through the Cloudflare tunnel; see "Reaching the page from anywhere" below. That part is by hand and is not done by merging this folder.
+**The login is Cloudflare Access, and belt checks it itself.** Access puts a signed token on every request it lets through. belt verifies that token on every request to the page: signed by Cloudflare, for this application (its audience tag), for the `dawnfire` team, not expired. There is no tinyauth on this Ingress.
 
-tinyauth is the only lock on it. belt adds what it can (a stop needs a fresh token from the page, a reason and a second step; a request from another site is refused; the page answers only for its own host name), but removing the middleware annotation from `ingress.yaml` would let anyone who can reach the address stop belt.
+What follows from that:
 
-### Reaching the page from anywhere (Cloudflare side, by hand)
+- **The page only opens through Cloudflare,** from anywhere, including cell data. A request that reaches Traefik directly gets "Open this page through Cloudflare Access".
+- **At home, Pi-hole's wildcard sends `belt.dawnfire.casa` straight to Traefik,** so on the home network the page refuses you unless that one name is forwarded upstream in Pi-hole. On cellular, or anywhere else, it works. From a terminal at home, use the commands in the next section instead.
+- **Until the audience tag is set, the page refuses everyone.** A half-finished setup is closed, not open.
+- **It depends on Cloudflare.** If Access or the tunnel is down, the page is unreachable; the terminal commands below need neither.
 
-Not done yet. This uses the existing tunnel on Babbage (`/etc/cloudflared/config.yml`, the one `apps/claude-mcp` uses); its README has the gotchas from the first time.
+### Setting the page up (Cloudflare side, by hand)
 
-**Two hostnames have to go through the tunnel, not one.** The page is behind tinyauth, and tinyauth sends a browser with no session to `auth.dawnfire.casa` to sign in. From cell data that name also resolves to the home network today, so the sign-in page would never load. Route both:
+Not done by merging this folder. It uses the existing tunnel on Babbage (`/etc/cloudflared/config.yml`, the one `apps/claude-mcp` uses); its README has the gotchas from the first time. One hostname, in this order:
 
-- `belt.dawnfire.casa`: the page.
-- `auth.dawnfire.casa`: tinyauth's sign-in.
+1. **An Access application first** (self-hosted) for `belt.dawnfire.casa`, with a policy that lets in only you by identity. Not a service token: this one is for a browser. Copy its **audience (AUD) tag**.
+2. **Give belt the tag.** From the infra repo root, then commit and merge (Reloader restarts belt):
 
-In this order, for each hostname:
+   ```sh
+   read -r AUD && printf '%s' "$AUD" | kubectl create secret generic belt-secrets -n belt \
+     --from-file=BELT_PANEL_ACCESS_AUD=/dev/stdin --dry-run=client -o yaml \
+     | kubeseal --format yaml --merge-into apps/belt/belt-secrets.sealed.yaml; unset AUD
+   ```
 
-1. **An Access application first** (self-hosted), with a policy that lets in only you by identity (your email, with whatever sign-in method Access is set up for). Not a service token: this one is for a browser. A routed hostname with no Access app in front is open to anyone.
-2. **The tunnel rule** in `/etc/cloudflared/config.yml`: the hostname, the service pointing at Traefik as the other rules do, `originServerName` set to that hostname, and an `access:` block with `required: true`, `teamName: dawnfire` and that application's own AUD tag.
-3. **`cloudflared tunnel route dns <tunnel> <hostname>`**, which makes a record for that one name ahead of the wildcard.
-4. **Restart cloudflared.** It reads the file only at start.
+3. **The tunnel rule** in `/etc/cloudflared/config.yml`: the hostname, the service pointing at Traefik as the other rules do, `originServerName: belt.dawnfire.casa`, and an `access:` block with `required: true`, `teamName: dawnfire` and the same AUD tag.
+4. **`cloudflared tunnel route dns <tunnel> belt.dawnfire.casa`**, which makes a record for that one name ahead of the wildcard.
+5. **Restart cloudflared.** It reads the file only at start.
 
-Then, from a phone on cellular with Tailscale off: open `https://belt.dawnfire.casa/panel`. Expect Cloudflare's sign-in, then tinyauth's, then the page. From a computer, `curl --doh-url https://1.1.1.1/dns-query -I https://belt.dawnfire.casa/panel` should answer with Access's redirect, not the page and not a timeout.
+Then, from a phone on cellular with Tailscale off: open `https://belt.dawnfire.casa/panel`. Expect Cloudflare's sign-in, then the page. From a computer:
 
-What this exposes: tinyauth's sign-in and the break-glass page, each behind Access. `auth.dawnfire.casa` also guards the Longhorn UI, but Longhorn's own hostname is not routed, so it stays home-only. At home, Pi-hole's wildcard still sends both names straight to Traefik, so nothing changes there.
+```sh
+# through Cloudflare, not signed in: Access's redirect, not the page
+curl --doh-url https://1.1.1.1/dns-query -sI https://belt.dawnfire.casa/panel | head -3
+# straight to Traefik, as the home network would: belt's own refusal (403)
+curl -sk --resolve belt.dawnfire.casa:443:192.168.4.240 -o /dev/null -w '%{http_code}\n' https://belt.dawnfire.casa/panel
+```
+
+To let a second person in later, add them to the Access policy. `BELT_PANEL_ACCESS_EMAILS` on the Deployment can narrow it further to listed addresses.
 
 ### Stopping it from a terminal
 
@@ -267,6 +281,6 @@ Then `kubectl -n belt delete pod dumps-shell`.
 ## Not here yet
 
 - **An address for agents outside the cluster.** Agents reach belt through a port-forward. Only the break-glass page has an Ingress.
-- **A way to reach the break-glass page from plain cell data.** See "The break-glass page".
+- **The Cloudflare side of the break-glass page.** See "Setting the page up".
 - **Barman**, until Garage exists. Adding it later is a new block in `database.yaml` and doesn't touch the data.
 - **A second instance**, until Turing is a node. Then set `instances: 2` and `enablePDB: true`.
