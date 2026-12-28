@@ -22,6 +22,8 @@ spec:
       labels:
         app.kubernetes.io/name: rtfc
     spec:
+      # The bot never talks to the Kubernetes API, so it gets no token for it.
+      automountServiceAccountToken: false
       # The image is built for amd64 only (babbage buildx builder).
       nodeSelector:
         kubernetes.io/arch: amd64
