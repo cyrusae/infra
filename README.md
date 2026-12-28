@@ -106,7 +106,7 @@ terraform/
 ├── 10-pihole/               # DNS and ad blocking for the house
 ├── 11-registry/             # private container registry
 ├── 12-homepage/             # start page that lists the services
-├── 13-nextcloud/            # retired
+├── 13-nextcloud/            # torn down
 ├── 14-dashboards/           # bedroom TV pages; needs a rework before it's deployed
 ├── 15-grobid/               # moved to apps/grobid
 └── 16-ollama/               # local LLM server
@@ -180,7 +180,7 @@ Checked against the cluster on Dec 28, 2026. This is the part of the page that g
 | --- | --- | --- |
 | `terraform/04-sealed-secrets` | Flux owns it now | No, and don't destroy it either |
 | `terraform/15-grobid` | Flux owns it now | No |
-| `terraform/13-nextcloud` | Retired | No |
+| `terraform/13-nextcloud` | Torn down in December 2026 | Not unless you want Nextcloud back |
 | `terraform/14-dashboards` | Its README says not to deploy it yet | No |
 | `terraform/16-ollama` | Its namespace exists, but no server is running | Read its README first |
 | `infrastructure/local-path` | Suspended until k3s's built-in copy is removed | Follow the steps in its README |
