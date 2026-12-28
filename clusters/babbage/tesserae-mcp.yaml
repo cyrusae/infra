@@ -1,0 +1,18 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tesserae-mcp
+  namespace: flux-system
+spec:
+  # Needs the two Secrets from apps/tesserae-mcp/README.md. Without them the pod
+  # waits and this shows as not ready, which is harmless.
+  interval: 10m
+  path: ./apps/tesserae-mcp
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Off, as everywhere for now.
+  prune: false
+  wait: true
+  timeout: 5m

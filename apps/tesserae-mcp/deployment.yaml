@@ -1,0 +1,151 @@
+---
+# Tesserae's MCP bridge, served over HTTP so the Cloudflare portal can reach it.
+# There's no published image for it, so the init container installs the locked
+# packages (requirements.lock) into a scratch volume and the main one runs
+# serve.py from there.
+#
+# Needs the Secrets tesserae-mcp-token (key token) and tesserae-mcp-basic-auth
+# (key users). See README.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tesserae-mcp
+  annotations:
+    # Restart when the token changes.
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tesserae-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tesserae-mcp
+    spec:
+      # requirements.lock is resolved for amd64.
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      automountServiceAccountToken: false
+      # Kubernetes would otherwise add TESSERAE_MCP_* values for the Service,
+      # and the bridge reads variables with that prefix.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install
+          image: docker.io/library/python:3.13.18-slim-trixie
+          imagePullPolicy: IfNotPresent
+          # --require-hashes: only the exact files the lock names.
+          # --only-binary: never runs a package's own build script.
+          command: [python, -m, pip, install]
+          args:
+            - --require-hashes
+            - "--only-binary=:all:"
+            - --no-cache-dir
+            - --disable-pip-version-check
+            - --target=/deps
+            - --requirement=/app/requirements.lock
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+            - name: deps
+              mountPath: /deps
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: tesserae-mcp
+          image: docker.io/library/python:3.13.18-slim-trixie
+          imagePullPolicy: IfNotPresent
+          command: [python, /app/serve.py]
+          env:
+            - name: PYTHONPATH
+              value: /deps
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            # Straight to the Service, not out through Traefik and back.
+            - name: TESSERAE_URL
+              value: http://tesserae.tesserae.svc.cluster.local:8765
+            - name: TESSERAE_MCP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tesserae-mcp-token
+                  key: token
+            # The only Host header serve.py answers to.
+            - name: PUBLIC_HOST
+              value: mcp-tesserae.dawnfire.casa
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 25m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext: *locked
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+            - name: deps
+              mountPath: /deps
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: app
+          configMap:
+            name: tesserae-mcp-app
+        - name: deps
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tesserae-mcp
+spec:
+  selector:
+    app.kubernetes.io/name: tesserae-mcp
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
