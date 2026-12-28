@@ -1,0 +1,130 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: belt
+  annotations:
+    # Settings and secrets are read once at startup; restart the pod when any
+    # of them change.
+    reloader.stakater.com/auto: "true"
+spec:
+  # One. A second copy would work (each run takes a lock in the database), but
+  # nothing needs it.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: belt
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: belt
+    spec:
+      # A stopped pod interrupts any run that is sending one request at a time;
+      # belt marks it interrupted and the lot can be run again. A batch at the
+      # provider is unaffected and is picked up again within five minutes.
+      terminationGracePeriodSeconds: 30
+      # The image is built for amd64 only (babbage buildx builder).
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Bring the schema up to date before the service starts. Migrations
+        # only add; a failed one leaves the old pod serving.
+        - name: migrate
+          image: registry.dawnfire.casa/belt
+          command: ["python", "-m", "belt.db"]
+          env:
+            - name: BELT_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: belt-db-app
+                  key: uri
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: belt
+          # Built from the belt repo with the babbage buildx builder; tag =
+          # belt commit. Bump newTag in kustomization.yaml (README "Releasing").
+          image: registry.dawnfire.casa/belt
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            # The login CNPG made for the database in this folder.
+            - name: BELT_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: belt-db-app
+                  key: uri
+            # The approval bot (apps/rtfc). It knows this belt as the caller
+            # "belt", which is belt's default name for itself.
+            - name: BELT_BOT_URL
+              value: http://rtfc.rtfc.svc:8000
+            # The break-glass page (ingress.yaml). It answers only for this host,
+            # so a request that reached the pod some other way gets nothing.
+            - name: BELT_PANEL
+              value: "on"
+            - name: BELT_PANEL_HOST
+              value: belt.dawnfire.casa
+            # From outside, the page's login is Cloudflare Access, checked by belt
+            # itself: anything Cloudflare carried must have Access's token for
+            # this page. The application's audience tag, BELT_PANEL_ACCESS_AUD,
+            # comes from belt-secrets; until it is there, nothing from outside
+            # gets in.
+            - name: BELT_PANEL_ACCESS_TEAM
+              value: dawnfire
+            # A request that did not come through Cloudflare at all can only be
+            # from the home network or the tailnet (Traefik's address is private,
+            # and the tunnel refuses what Access has not signed). Those are let in
+            # with no sign-in: being on the network is the login. Set to "off" to
+            # require Access everywhere, and do so BEFORE letting the internet
+            # reach Traefik by any route other than the Cloudflare tunnel (a port
+            # forward, another proxy, Funnel): those would be let in too.
+            - name: BELT_PANEL_TRUST_DIRECT
+              value: "on"
+          envFrom:
+            # Where telemetry goes (components/otel). First, so a later source
+            # could override a value.
+            - configMapRef:
+                name: otel-env
+            # BELT_BOT_TOKEN, BELT_TAP_TOKEN, OPENROUTER_API_KEY, ANTHROPIC_API_KEY,
+            # and BELT_PANEL_ACCESS_AUD once the Access application exists.
+            - secretRef:
+                name: belt-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

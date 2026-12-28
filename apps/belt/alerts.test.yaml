@@ -1,0 +1,311 @@
+# Cases for this folder's alerts, run by ./test-alerts.sh. Each case feeds
+# Prometheus made-up metric values over time, then asks whether an alert is
+# firing at given moments: `exp_samples: [{value: 1}]` means it must be, and
+# `exp_samples: []` means it must not.
+#
+# In `values`, "1x30" is the value 1 for 30 more steps of `interval`, and "_x10"
+# is no sample for 10 steps. Keep `interval` at 5m or less: Prometheus forgets a
+# series five minutes after its last sample, which would reset an alert's wait.
+rule_files:
+  - prometheusrule.yaml
+  - monitoring.yaml
+evaluation_interval: 1m
+
+tests:
+  - name: belt reporting normally sets off nothing
+    interval: 5m
+    input_series:
+      - series: 'belt_database_reachable{job="belt",deployment_environment_name="prod"}'
+        values: '1x400'
+      - series: 'belt_lots_paused{job="belt",deployment_environment_name="prod"}'
+        values: '0x400'
+      - series: 'belt_batches_out{job="belt",deployment_environment_name="prod"}'
+        values: '0x400'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltNotReporting",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltCannotReachDatabase",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltLotWaitingOnYou",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltBatchOverdue",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+
+  - name: belt silent for 15 minutes fires, and the dev copy reporting does not count
+    interval: 1m
+    input_series:
+      - series: 'belt_database_reachable{job="belt",deployment_environment_name="dev"}'
+        values: '1x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltNotReporting",alertstate="firing"})
+        eval_time: 14m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltNotReporting",alertstate="firing"})
+        eval_time: 16m
+        exp_samples: [{value: 1}]
+
+  - name: belt stops reporting part way through
+    interval: 1m
+    input_series:
+      - series: 'belt_database_reachable{job="belt",deployment_environment_name="prod"}'
+        values: '1x10 _x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltNotReporting",alertstate="firing"})
+        eval_time: 20m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltNotReporting",alertstate="firing"})
+        eval_time: 35m
+        exp_samples: [{value: 1}]
+
+  - name: belt up but unable to query its database, then able again
+    interval: 1m
+    input_series:
+      - series: 'belt_database_reachable{job="belt",deployment_environment_name="prod"}'
+        values: '1x5 0x20 1x10'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachDatabase",alertstate="firing"})
+        eval_time: 10m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltCannotReachDatabase",alertstate="firing"})
+        eval_time: 17m
+        exp_samples: [{value: 1}]
+      - expr: count(ALERTS{alertname="BeltNotReporting",alertstate="firing"})
+        eval_time: 17m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltCannotReachDatabase",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: trouble on the dev copy pages nobody
+    interval: 5m
+    input_series:
+      - series: 'belt_database_reachable{job="belt",deployment_environment_name="prod"}'
+        values: '1x400'
+      - series: 'belt_lots_paused{job="belt",deployment_environment_name="prod"}'
+        values: '0x400'
+      - series: 'belt_batches_out{job="belt",deployment_environment_name="prod"}'
+        values: '0x400'
+      - series: 'belt_database_reachable{job="belt",deployment_environment_name="dev"}'
+        values: '0x400'
+      - series: 'belt_lots_paused{job="belt",deployment_environment_name="dev"}'
+        values: '3x400'
+      - series: 'belt_batches_out{job="belt",deployment_environment_name="dev"}'
+        values: '2x400'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltNotReporting",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltCannotReachDatabase",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltLotWaitingOnYou",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltBatchOverdue",alertstate="firing"})
+        eval_time: 30h
+        exp_samples: []
+
+  - name: only the dev copy exists, and it cannot reach its database
+    interval: 1m
+    input_series:
+      - series: 'belt_database_reachable{job="belt",deployment_environment_name="dev"}'
+        values: '0x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachDatabase",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: the bot unreachable, with calls getting no answer, alerts while they keep failing
+    interval: 1m
+    input_series:
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="asks",outcome="ok"}'
+        values: '5x60'
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="status",outcome="no_answer"}'
+        values: '0x10 1+1x20 21x29'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 10m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{value: 1}]
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 55m
+        exp_samples: []
+
+  - name: the bot refusing a card that is too long, or the dev copy failing, is not an outage
+    interval: 1m
+    input_series:
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="preview",outcome="refused_422"}'
+        values: '0+1x60'
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="dev",operation="asks",outcome="no_answer"}'
+        values: '0+1x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: the bot answering with a server error
+    interval: 1m
+    input_series:
+      - series: 'belt_bot_calls_total{job="belt",deployment_environment_name="prod",operation="notices",outcome="refused_502"}'
+        values: '0+1x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltCannotReachBot",alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{value: 1}]
+
+  - name: something owed to the channel for ten minutes, then delivered
+    interval: 1m
+    input_series:
+      - series: 'belt_undelivered{job="belt",deployment_environment_name="prod"}'
+        values: '0x5 2x20 0x20'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 12m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 17m
+        exp_samples: [{value: 1}]
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: a message delivered within a few minutes, and the dev copy owing something, alert nobody
+    interval: 1m
+    input_series:
+      - series: 'belt_undelivered{job="belt",deployment_environment_name="prod"}'
+        values: '0x5 1x4 0x40'
+      - series: 'belt_undelivered{job="belt",deployment_environment_name="dev"}'
+        values: '3x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltUndelivered",alertstate="firing"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: a lot paused with no answer reminds after six hours, and clears once answered
+    interval: 5m
+    input_series:
+      - series: 'belt_lots_paused{job="belt",deployment_environment_name="prod"}'
+        values: '0x6 2x90 0x12'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltLotWaitingOnYou",alertstate="firing"})
+        eval_time: 6h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltLotWaitingOnYou",alertstate="firing"})
+        eval_time: 7h
+        exp_samples: [{value: 1}]
+      - expr: count(ALERTS{alertname="BeltLotWaitingOnYou",alertstate="firing"})
+        eval_time: 8h30m
+        exp_samples: []
+
+  - name: a lot paused and answered within the hour never reminds
+    interval: 5m
+    input_series:
+      - series: 'belt_lots_paused{job="belt",deployment_environment_name="prod"}'
+        values: '0x6 1x10 0x100'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltLotWaitingOnYou",alertstate="firing"})
+        eval_time: 7h
+        exp_samples: []
+
+  - name: a batch out for a day is fine, one still out after 26 hours is not
+    interval: 5m
+    input_series:
+      - series: 'belt_batches_out{job="belt",deployment_environment_name="prod"}'
+        values: '1x400'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltBatchOverdue",alertstate="firing"})
+        eval_time: 25h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltBatchOverdue",alertstate="firing"})
+        eval_time: 27h
+        exp_samples: [{value: 1}]
+
+  - name: a batch that comes back resets the clock for the next one
+    interval: 5m
+    input_series:
+      - series: 'belt_batches_out{job="belt",deployment_environment_name="prod"}'
+        values: '1x240 0x2 1x200'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltBatchOverdue",alertstate="firing"})
+        eval_time: 27h
+        exp_samples: []
+
+  - name: Postgres healthy and dumped nightly sets off nothing
+    interval: 5m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="belt",cluster="belt-db"}'
+        values: '1x800'
+      - series: 'kube_cronjob_created{namespace="belt",cronjob="belt-db-dump"}'
+        values: '0x800'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="belt",cronjob="belt-db-dump"}'
+        values: '_x35 10800x287 97200x287 183600x190'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltDbDown",alertstate="firing"})
+        eval_time: 26h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltDbDumpStale",alertstate="firing"})
+        eval_time: 26h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltDbDumpStale",alertstate="firing"})
+        eval_time: 60h
+        exp_samples: []
+
+  - name: Postgres down for ten minutes
+    interval: 1m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="belt",cluster="belt-db"}'
+        values: '1x5 0x30'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltDbDown",alertstate="firing"})
+        eval_time: 10m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltDbDown",alertstate="firing"})
+        eval_time: 17m
+        exp_samples: [{value: 1}]
+
+  - name: Postgres reporting nothing at all, while the dev database is fine
+    interval: 1m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="belt-dev",cluster="belt-db"}'
+        values: '1x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltDbDown",alertstate="firing"})
+        eval_time: 9m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltDbDown",alertstate="firing"})
+        eval_time: 12m
+        exp_samples: [{value: 1}]
+
+  - name: the nightly dump stops succeeding
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="belt",cronjob="belt-db-dump"}'
+        values: '0x800'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="belt",cronjob="belt-db-dump"}'
+        values: '10800x800'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltDbDumpStale",alertstate="firing"})
+        eval_time: 28h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltDbDumpStale",alertstate="firing"})
+        eval_time: 29h30m
+        exp_samples: [{value: 1}]
+
+  - name: a dump that has never succeeded counts from when the job was made
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="belt",cronjob="belt-db-dump"}'
+        values: '0x800'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BeltDbDumpStale",alertstate="firing"})
+        eval_time: 25h
+        exp_samples: []
+      - expr: count(ALERTS{alertname="BeltDbDumpStale",alertstate="firing"})
+        eval_time: 26h30m
+        exp_samples: [{value: 1}]

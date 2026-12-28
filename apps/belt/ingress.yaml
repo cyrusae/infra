@@ -1,0 +1,36 @@
+---
+# The break-glass page, and only that: /panel shows what belt is running and can
+# stop it (belt repo, src/belt/panel.py). The agent API and the bot's tap route
+# are not exposed; they stay inside the cluster.
+#
+# Who gets in is decided by belt, not by a middleware here, on purpose:
+#   - from outside, Cloudflare Access signs you in and belt verifies the token
+#     Access puts on each request (BELT_PANEL_ACCESS_TEAM, BELT_PANEL_ACCESS_AUD);
+#   - from the home network or the tailnet, where a request reaches Traefik
+#     without going through Cloudflare, belt lets it in with no sign-in
+#     (BELT_PANEL_TRUST_DIRECT).
+# See README.md, "The break-glass page".
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: belt-panel
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - belt.dawnfire.casa
+      secretName: belt-panel-tls
+  rules:
+    - host: belt.dawnfire.casa
+      http:
+        paths:
+          - path: /panel
+            pathType: Prefix
+            backend:
+              service:
+                name: belt
+                port:
+                  number: 8000

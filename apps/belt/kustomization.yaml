@@ -2,9 +2,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# belt's production namespace. Today it holds only the database; the app's own
-# manifests join this folder when belt moves here from the laptop. The dev copy
-# (namespace belt-dev) is separate: see "Not here yet" in README.md.
+# belt's production namespace: the service, and the database it uses. The dev
+# copy (namespace belt-dev) is deployed from belt's own repo and isn't here.
 namespace: belt
 
 resources:
@@ -12,6 +11,21 @@ resources:
   - database.yaml
   - backup.yaml
   - monitoring.yaml
+  - networkpolicy.yaml
+  # Sealed on Ariel (see README.md).
+  - belt-secrets.sealed.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - prometheusrule.yaml
+
+# OTLP endpoint and friends, as the otel-env ConfigMap (see its README).
+components:
+  - ../../components/otel
+
+images:
+  - name: registry.dawnfire.casa/belt
+    newTag: "0e3c21f"
 
 labels:
   - includeSelectors: false
