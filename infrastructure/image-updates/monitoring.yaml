@@ -1,0 +1,52 @@
+---
+# Flux's own metrics. The release label is what kube-prometheus-stack's
+# selectors match.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: flux
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: flux
+  podMetricsEndpoints:
+    - port: http-prom
+      # Only what the alert below reads; the rest is a lot of series.
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: controller_runtime_reconcile_errors_total
+          action: keep
+---
+# A failed build has its own alert (infrastructure/app-builds). This covers the
+# steps on either side of it, which would otherwise fail in silence. A new
+# version that starts and then crashes is caught by kube-prometheus-stack's own
+# rules (KubePodCrashLooping, KubePodNotReady) and the app's.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: image-updates
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.image-updates
+      rules:
+        - alert: AutomaticDeploysStuck
+          # Flux retries a failure at least every 15 minutes, so one that lasts
+          # keeps this above zero. A single failed try drops out after 30.
+          expr: >-
+            sum by (controller) (increase(
+              controller_runtime_reconcile_errors_total{namespace="flux-system",
+              controller=~"gitrepository|imagerepository|imagepolicy|imageupdateautomation"}[30m]
+            )) > 0
+          for: 35m
+          labels:
+            severity: warning
+          annotations:
+            summary: New versions of an app may not be deploying
+            description: >-
+              Flux's {{ $labels.controller }} controller has been failing for over
+              half an hour. What the running apps do is unaffected. To see which
+              object and why: `flux get sources git; flux get images all`.

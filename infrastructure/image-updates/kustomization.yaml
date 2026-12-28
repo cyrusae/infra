@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Puts new images into production: finds the newest tag for each app and commits
+# it to this repo. One line per app; comment a line out to switch that app off.
+namespace: flux-system
+
+resources:
+  # Sealed on Ariel (see README.md).
+  - registry-login.sealed.yaml
+  - monitoring.yaml
+  - xteiro.yaml
+  # - rtfc.yaml
+  # - belt.yaml

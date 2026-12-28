@@ -26,4 +26,6 @@ labels:
 
 images:
   - name: registry.dawnfire.casa/rtfc
-    newTag: "86c15c8"
+    # Flux writes this line once the app is switched on in
+    # infrastructure/image-updates. Keep the marker at the end of it.
+    newTag: "86c15c8" # {"$imagepolicy": "flux-system:rtfc:tag"}

@@ -1,0 +1,66 @@
+---
+# Reads the list of xteiro's images from the registry.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: xteiro
+  namespace: flux-system
+spec:
+  interval: 1m
+  image: registry.dawnfire.casa/xteiro
+  secretRef:
+    name: registry-login
+---
+# Picks the newest one Tekton built, by the time in its tag:
+# 20261228-111327-91d902f. A bare commit, which is what Skaffold and a build by
+# hand push, doesn't match and is never deployed from here.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: xteiro
+  namespace: flux-system
+  labels:
+    dawnfire.casa/app: xteiro
+spec:
+  imageRepositoryRef:
+    name: xteiro
+  filterTags:
+    pattern: '^(?P<built>[0-9]{8}-[0-9]{6})-[0-9a-f]{7}$'
+    extract: $built
+  policy:
+    alphabetical:
+      order: asc
+---
+# Writes that tag into apps/xteiro/kustomization.yaml, on the line with the
+# $imagepolicy marker, and pushes the commit to main. Flux then deploys it like
+# any other change. Pause it with: flux suspend image update xteiro
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: xteiro
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  policySelector:
+    matchLabels:
+      dawnfire.casa/app: xteiro
+  update:
+    path: ./apps/xteiro
+    strategy: Setters
+  git:
+    checkout:
+      ref:
+        branch: main
+    push:
+      branch: main
+    commit:
+      author:
+        name: Flux
+        email: flux@dawnfire.casa
+      messageTemplate: |
+        xteiro: {{ range .Changed.Changes }}{{ .OldValue }} -> {{ .NewValue }}{{ end }}
+
+        Written by Flux (infrastructure/image-updates/xteiro.yaml).

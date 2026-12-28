@@ -34,8 +34,8 @@ spec:
         fsGroup: 1000
       containers:
         - name: xteiro
-          # Built from the xteiro repo with the babbage buildx builder;
-          # tag = xteiro commit. Bump newTag in kustomization.yaml.
+          # Built by Tekton from each push to xteiro's main branch. Flux writes
+          # the tag in kustomization.yaml.
           image: registry.dawnfire.casa/xteiro
           imagePullPolicy: IfNotPresent
           args: ["serve", "--apply", "--pull-every", "15"]
