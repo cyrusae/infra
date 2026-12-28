@@ -1,5 +1,7 @@
 # infra
 
+> Go big and stay home.
+
 Ansible/Terraform infrastructure.
 
 ## Ansible
