@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# local-path-provisioner, run by Flux instead of k3s (k3s's copy is disabled
+# in the k3s config templates). Node-local storage for data that can be
+# fetched again: model weights, build caches, scratch. Not the default class.
+# Read README.md before the first deploy: k3s's copy has to be gone first.
+resources:
+  - namespace.yaml
+  - gitrepository.yaml
+  - helmrelease.yaml

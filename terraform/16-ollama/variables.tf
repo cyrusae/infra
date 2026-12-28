@@ -44,7 +44,7 @@ variable "gpu_node_hostname" {
 }
 
 variable "model_storage_class" {
-  description = "Storage class for the model weights PVC. Use local-path for speed — models can be re-pulled from the internet, they're not original data."
+  description = "Storage class for the model weights PVC. local-path for speed (Flux-managed, infrastructure/local-path/; Babbage's /mnt/storage) — models can be re-pulled from the internet, they're not original data."
   type        = string
   default     = "local-path"
 }

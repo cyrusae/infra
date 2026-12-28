@@ -14,7 +14,7 @@ resource "kubernetes_storage_class_v1" "longhorn_critical" {
   metadata {
     name = "longhorn-critical"
     annotations = {
-      # Not the cluster default — local-path remains the K3s default for simplicity.
+      # Not the cluster default; longhorn-bulk is (see below).
       "storageclass.kubernetes.io/is-default-class" = "false"
     }
   }
@@ -57,7 +57,15 @@ resource "kubernetes_storage_class_v1" "longhorn_bulk" {
   metadata {
     name = "longhorn-bulk"
     annotations = {
-      "storageclass.kubernetes.io/is-default-class" = "false"
+      # The cluster default since Dec 2026, so a PVC or chart that names no
+      # class gets an ordinary Longhorn volume. Before, k3s's own local-path
+      # was the default and put such volumes on Babbage's 120 GB OS SSD. k3s
+      # re-applied that default on every restart, so this only sticks with
+      # k3s's local-storage disabled (Ansible k3s config templates) and
+      # local-path run by Flux instead (infrastructure/local-path/, not the
+      # default). Apply this AFTER k3s's copy is gone, so there is never a
+      # moment with two defaults: infrastructure/local-path/README.md, step 2.
+      "storageclass.kubernetes.io/is-default-class" = "true"
     }
   }
 
