@@ -15,3 +15,10 @@
     name: chrony
     state: restarted
   become: true
+
+- name: Restart the reboot check timer
+  ansible.builtin.systemd:
+    name: reboot-required-metrics.timer
+    state: restarted
+    daemon_reload: true
+  become: true

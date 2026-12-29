@@ -113,6 +113,17 @@ kubectl -n longhorn-system patch nodes.longhorn.io <node> --type json -p \
 
 ---
 
+## Metrics
+
+Prometheus scrapes `longhorn-manager` on port 9500. Two modules share that:
+
+- **Here:** `networkPolicies.metricsScrapeSources` lets the Prometheus pods in the `monitoring` namespace through Longhorn's NetworkPolicy. Port 9500 also serves Longhorn's API, so keep that entry narrow.
+- **`../08-prometheus-grafana`:** the ServiceMonitor that does the scraping, and the alert that reads it.
+
+Apply this module before that one, or Prometheus reports Longhorn as down until you do.
+
+---
+
 ## Apply
 
 ```bash

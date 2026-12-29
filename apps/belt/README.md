@@ -22,6 +22,7 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `namespace.yaml` | the `belt` namespace | belt can only read Secrets in its own namespace, so the database lives next to the app |
 | `database.yaml` | the `belt-db` Cluster | the database itself: 50Gi for data, 10Gi for WAL, 2Gi of memory |
 | `backup.yaml` | a nightly dump at 3:15 AM and the 20Gi volume it lands on | a way back from a mistake; keeps 7 |
+| `captures.yaml` | a 200Gi volume mounted in belt at `/captures` | where log probabilities go for lots that keep them in files; not backed up yet |
 | `monitoring.yaml` | metrics and two alerts | tells you on Discord when the database is down or a dump is missed |
 | `dumps-shell.yaml` | nothing; you apply it by hand | a throwaway pod for restoring a dump |
 | `deployment.yaml`, `service.yaml` | belt itself, one pod | brings the schema up to date before it starts |
@@ -59,7 +60,7 @@ docker buildx build --builder babbage --platform linux/amd64 \
   -t registry.dawnfire.casa/belt:$TAG --push .
 ```
 
-Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod applies any new migrations before the service starts; if one fails, the old pod keeps serving.
+Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod applies any new migrations before the service starts; if one fails, belt stays down until you set the old tag back or release a fix, because the old pod has already stopped.
 
 ### Secrets
 

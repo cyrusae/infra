@@ -67,7 +67,7 @@ Rolling belt back doesn't undo a migration. Its migrations only add, so older co
 
 - **The image didn't build:** Discord has `ImageBuildFailed`. See `infrastructure/app-builds`.
 - **Built, but not deployed:** Discord gets `AutomaticDeploysStuck` after about 35 minutes. Sooner, by hand: `flux get images all`. The last column has the reason.
-- **Deployed, but the new version doesn't start:** the usual pod alerts, after about 15 minutes, plus the app's own. belt keeps the old pod serving until the new one is ready. rtfc and xteiro stop the old one first, so they're down until you roll back.
+- **Deployed, but the new version doesn't start:** the usual pod alerts, after about 15 minutes, plus the app's own. All three apps stop the old pod before starting the new one, so the app is down until you roll back or push a fix. For belt, that includes a database change that fails.
 
 ## Switching an app on or off
 

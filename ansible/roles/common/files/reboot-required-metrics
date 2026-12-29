@@ -1,0 +1,38 @@
+#!/bin/sh
+# Managed by Ansible (roles/common). Writes two metrics for node-exporter:
+#   node_reboot_required                 1 if an update is waiting for a reboot
+#   node_reboot_required_since_seconds   when it started waiting (absent if not)
+#
+# Ubuntu creates /run/reboot-required, and touches it again with every further
+# update, so its age isn't how long the node has waited. The first time this
+# script sees the flag it keeps that time in its own file. Both files are in
+# /run, which a reboot empties.
+set -eu
+
+run_dir=${RUN_DIR:-/run}
+out_dir=${OUT_DIR:-/var/lib/node_exporter/textfile_collector}
+
+flag=$run_dir/reboot-required
+since=$run_dir/reboot-required-since
+
+tmp=$(mktemp "$out_dir/.reboot_required.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+{
+  echo '# HELP node_reboot_required 1 if an installed update is waiting for a reboot.'
+  echo '# TYPE node_reboot_required gauge'
+  if [ -e "$flag" ]; then
+    [ -s "$since" ] || stat -c %Y "$flag" > "$since"
+    echo 'node_reboot_required 1'
+    echo '# HELP node_reboot_required_since_seconds When the node started waiting for a reboot (Unix time).'
+    echo '# TYPE node_reboot_required_since_seconds gauge'
+    echo "node_reboot_required_since_seconds $(cat "$since")"
+  else
+    rm -f "$since"
+    echo 'node_reboot_required 0'
+  fi
+} > "$tmp"
+
+# Rename, so node-exporter never reads a half-written file.
+chmod 0644 "$tmp"
+mv "$tmp" "$out_dir/reboot_required.prom"
