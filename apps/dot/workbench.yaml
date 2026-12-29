@@ -31,7 +31,17 @@ spec:
       terminationGracePeriodSeconds: 120
       nodeSelector:
         kubernetes.io/arch: amd64
-        dawnfire.casa/storage: "true"
+      # Light enough for a laptop, so she goes to one if there is one and leaves the
+      # storage nodes for work that needs them. Her volumes stay on the storage nodes
+      # and are reached over the network, so a laptop should be wired first.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: dawnfire.casa/storage
+                    operator: DoesNotExist
       # No DNS in this pod: a lookup can carry data out, and nothing here needs one.
       # The gateway's address comes from Kubernetes (below); the proxy looks up sites.
       dnsPolicy: None
@@ -42,6 +52,7 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       initContainers:

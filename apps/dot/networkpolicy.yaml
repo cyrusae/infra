@@ -38,8 +38,8 @@ spec:
         - port: 3128
           protocol: TCP
 ---
-# In: the workbench for tools and web access (not approvals), rtfc for approvals, and
-# the search pod for the notes it indexes.
+# In: the workbench for tools and web access (not approvals), rtfc for approvals, the
+# search pod for the notes it indexes, and Traefik for the gallery and nothing else.
 # Out: DNS, the workbench, the search pod, rtfc, GROBID, the MCP servers she uses, and
 # the public internet on web ports. Nothing on the home network or tailnet, so a page
 # can't talk Dot into opening the router.
@@ -75,6 +75,16 @@ spec:
               kubernetes.io/metadata.name: rtfc
       ports:
         - port: 8000
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - port: 8002
           protocol: TCP
   egress:
     - to:

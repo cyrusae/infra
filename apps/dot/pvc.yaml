@@ -45,3 +45,20 @@ spec:
   resources:
     requests:
       storage: 10Gi
+---
+# Pictures and video Dot has finished. Apart from her memory because it's large and
+# can be made again: the code for every piece is in her vault. Longhorn takes disk
+# space only as it fills, and the volume can be grown later but not shrunk.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-studio
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 100Gi

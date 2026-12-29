@@ -20,6 +20,7 @@ resources:
   # - dot-dawnfire.sealed.yaml
   # - dot-search.sealed.yaml
   - gateway.yaml
+  - ingress.yaml
   - workbench.yaml
   - search.yaml
   - prometheusrule.yaml
@@ -32,10 +33,10 @@ labels:
 
 images:
   - name: registry.dawnfire.casa/dot-gateway
-    newTag: "019a68a"
+    newTag: "e6b7042"
   - name: registry.dawnfire.casa/dot-obsidian
-    newTag: "019a68a"
+    newTag: "e6b7042"
   - name: registry.dawnfire.casa/dot-search
-    newTag: "019a68a"
+    newTag: "e6b7042"
   - name: registry.dawnfire.casa/dot-workbench
-    newTag: "019a68a"
+    newTag: "e6b7042"

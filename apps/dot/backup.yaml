@@ -69,11 +69,10 @@ spec:
                   cd /dumps
                   rm -f ./*.partial
                   file="dot-logs-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
-                  # Left out: a login; attachments, which are deleted after 30 days
-                  # unless she saves them to the vault; and pictures and video she
-                  # has made, whose code is in the vault.
+                  # Left out: a login, and attachments, which are deleted after 30
+                  # days unless she saves them to the vault.
                   # Exit status 1 only means a log grew while it was being read.
-                  tar --exclude=logs/.bsky_session.json --exclude=logs/attachments --exclude=logs/studio \
+                  tar --exclude=logs/.bsky_session.json --exclude=logs/attachments \
                     -czf "$file.partial" -C /state/repo/poc logs || [ $? -eq 1 ]
                   # Read all of it back, and make sure her journal is in it. (Not grep -q:
                   # that stops early, which makes tar fail on a big archive.)

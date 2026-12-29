@@ -4,6 +4,7 @@
 #   tools        her tools, served to the workbench
 #   egress       the workbench's way out to the web, limited to allowed sites
 #   obsidian     downloads a copy of an Obsidian vault for the tools to read
+#   gallery      a website of what she's made. Given that folder and nothing else
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -33,13 +34,24 @@ spec:
       automountServiceAccountToken: false
       nodeSelector:
         kubernetes.io/arch: amd64
-        # Wired nodes that hold Longhorn data, like calibre-web.
-        dawnfire.casa/storage: "true"
+      # Light enough for a laptop, so she goes to one if there is one and leaves the
+      # storage nodes for work that needs them. Her volumes stay on the storage nodes
+      # and are reached over the network, so a laptop should be wired first.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: dawnfire.casa/storage
+                    operator: DoesNotExist
       securityContext: &podSecurity
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        # Or every start would go through every file on the volumes.
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       initContainers:
@@ -76,6 +88,8 @@ spec:
               value: /state/repo/poc
             - name: DOT_GIT_SYNC
               value: "1"
+            - name: DOT_STUDIO
+              value: /studio
             - name: DOT_RUNNER_URL
               value: http://dot-workbench:8080
             - name: DOT_TAP_HOST
@@ -144,7 +158,16 @@ spec:
               memory: 192Mi
             limits:
               memory: 768Mi
-          volumeMounts: [*state, *tmp, *gitKey, *knownHosts]
+          volumeMounts:
+            - *state
+            - *tmp
+            - *gitKey
+            - *knownHosts
+            # To attach pieces to messages.
+            - &studioReadOnly
+              name: studio
+              mountPath: /studio
+              readOnly: true
         - name: tools
           image: registry.dawnfire.casa/dot-gateway
           imagePullPolicy: IfNotPresent
@@ -156,6 +179,10 @@ spec:
               value: 0.0.0.0
             - name: DOT_OBSIDIAN
               value: /obsidian/vault
+            - name: DOT_STUDIO
+              value: /studio
+            - name: DOT_STUDIO_URL
+              value: https://studio.dawnfire.casa
             - name: GROBID_URL
               value: http://grobid.grobid.svc:8070
             # The Dawnfire servers, straight to their Services. HOST is the name each
@@ -228,6 +255,8 @@ spec:
           volumeMounts:
             - *state
             - *tmp
+            - name: studio
+              mountPath: /studio
             # The notes only, not the login beside them.
             - name: obsidian
               mountPath: /obsidian/vault
@@ -287,6 +316,39 @@ spec:
             - name: obsidian
               mountPath: /obsidian
             - *tmp
+        # No readiness probe: if it's slow, she shouldn't lose her tools with it.
+        - name: gallery
+          image: registry.dawnfire.casa/dot-gateway
+          imagePullPolicy: IfNotPresent
+          args: ["python", "/app/gallery.py"]
+          env:
+            - name: DOT_STUDIO
+              value: /studio
+            - name: DOT_GALLERY_HOST
+              value: 0.0.0.0
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: gallery
+              containerPort: 8002
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: gallery
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - *studioReadOnly
+            - *tmp
       volumes:
         - name: state
           persistentVolumeClaim:
@@ -294,6 +356,9 @@ spec:
         - name: obsidian
           persistentVolumeClaim:
             claimName: dot-obsidian
+        - name: studio
+          persistentVolumeClaim:
+            claimName: dot-studio
         - name: tmp
           emptyDir: {}
         - name: git-key

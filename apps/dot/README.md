@@ -26,6 +26,8 @@ into saying something.
 | `dot-state` PVC | a checkout of the dot repo, plus logs. Memory is pushed to GitHub every ten minutes |
 | `dot-obsidian` PVC | a copy of an Obsidian vault, and the login that downloads it |
 | `dot-workbench` PVC | her home folder and Claude Code's transcripts |
+| `dot-studio` PVC | pictures and video she has finished |
+| `dot-studio` Service and Ingress | `studio.dawnfire.casa`, a gallery of them |
 | NetworkPolicies | the wall between the two pods, and around both |
 | `dot-logs-dump` CronJob and the `dot-dumps` PVC | a nightly copy of her logs |
 | Reloader annotation | secrets are read at startup |
@@ -67,7 +69,7 @@ starts nothing.
 Before any of it, the dot repo's `main` must have the code these images are built
 from: the gateway clones `main` for her prompt and settings.
 
-1. **Build the images** (above) and set the tags. Done for the first start: `019a68a`.
+1. **Build the images** (above) and set the tags. Done for the first start: `e6b7042`.
 2. **Seal the secrets.** From the infra repo root. Nothing is printed or saved.
 
    ```sh
@@ -208,12 +210,35 @@ commits to the dot repo's `main`; it doesn't run until you release a new version
 result on the card is her word for it. GitHub runs the tests again on `main`, so look
 there before releasing.
 
+## The gallery
+
+`https://studio.dawnfire.casa` shows every piece she has kept, with its code. It's also how
+files over Discord's 20 MB get to you: she sends the link. There's no login. The name
+points at a home address, so it opens only at home or over Tailscale. **Keep it out of the
+Cloudflare tunnel,** or give it a login first.
+
+It runs in the gateway pod because a volume can only be mounted on one node, but it sees
+only the studio folder, read-only.
+
+## Where she runs, and where her data is
+
+Both pods prefer a node without the `dawnfire.casa/storage` label, so once a laptop has
+joined they move there at their next restart. Until then it's Babbage. Her volumes stay on
+the storage nodes and are reached over the network.
+
+- **Wire the laptop first.** If its connection drops, her disks drop with it.
+- **To keep a laptop free of her,** cordon it, or name a node in `nodeSelector`.
+- **To move a volume's data to Turing:** in the Longhorn UI set the volume to 2 replicas,
+  wait until both are healthy, delete the one on Babbage, and set it back to 1. She can
+  stay up while it happens.
+
 ## Backups
 
 | What | Where | How often |
 |---|---|---|
 | blocks, vault, schedule | GitHub, off this machine. Dot sends a DM if it fails three times running | every ten minutes |
 | logs: journal, messages, turn history | the `dot-dumps` volume, newest 7 kept | nightly at 3:45 |
+| finished pictures and video | nowhere. The code for each is in the vault, on GitHub | |
 | the workbench's home folder | nowhere. Losing it costs open conversations and her code experiments | |
 
 **The dumps are on the same disk as the logs** until one of these exists. Both should
@@ -221,7 +246,7 @@ need little or nothing here:
 
 - **The nightly Google Drive copy (VolSync, planned):** point it at `dot-dumps`. Those
   files hold private conversations, so the copy should be encrypted.
-- **Longhorn backups:** once on, all three volumes are in its `default` group. That's
+- **Longhorn backups:** once on, all of her volumes are in its `default` group. Take `dot-studio` out if it gets big. That's
   fine for them, unlike belt's: they hold plain files, not a running database.
 
 Until then, now and then:
