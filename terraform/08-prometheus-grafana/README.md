@@ -95,7 +95,7 @@ Additional rules defined in this module:
 | `VolumeOver80PercentFull` | A mounted volume's filesystem is >80% full for 5m | warning | the kubelet |
 | `LonghornVolumeDegraded` | Longhorn volume degraded for 5m | warning | Longhorn, through the `longhorn` ServiceMonitor |
 | `CertExpiringIn14Days` | cert-manager cert expiring <14 days for 1h | warning | cert-manager, through the `cert-manager` ServiceMonitor |
-| `EtcdHighCommitDurations` | etcd p99 commit latency >250ms for 10m | warning | etcd. **No data until you turn it on, below** |
+| `EtcdHighCommitDurations` | etcd p99 commit latency >250ms for 10m | warning | etcd, on the servers in `etcd_metrics_targets` |
 
 Both ServiceMonitors are in `values.tf` (`additionalServiceMonitors`). Longhorn's also needs the NetworkPolicy entry in `../01-longhorn`, so apply that module first.
 
@@ -109,28 +109,22 @@ certmanager_certificate_expiration_timestamp_seconds
 etcd_disk_backend_commit_duration_seconds_bucket
 ```
 
-### Turning on etcd metrics
+### etcd metrics
 
-k3s runs etcd inside its own process and keeps its metrics on localhost. The Ansible k3s config templates set `etcd-expose-metrics: true`, which also serves them on the node's LAN address, but k3s only reads that when it starts. So, in this order:
+k3s runs etcd inside its own process and keeps its metrics on localhost. The Ansible k3s config templates set `etcd-expose-metrics: true`, which also serves them on the node's LAN address, but k3s only reads that when it starts. `etcd_metrics_targets` lists the servers Prometheus reads them from.
 
-1. Write the config and restart k3s on Babbage. This is the same run and restart as step 1 of the cutover in `infrastructure/local-path/README.md`, so do them together. From `ansible/`:
+To add a server, in this order:
 
-   ```bash
-   ansible-playbook -i inventory/hosts.ini site-k3s.yml --ask-vault-pass --limit babbage
-   ssh babbage sudo systemctl restart k3s
-   ```
-
-   The Kubernetes API is down while k3s restarts, and Babbage is the only server. Running pods stay up.
-
-2. Check from any machine on the LAN:
+1. Get the config onto it and k3s restarted. `ops-k3s-upgrade.yml` does both when it upgrades Babbage. `site-k3s.yml` only writes the file, so follow it with `sudo systemctl restart k3s` on that node. The Kubernetes API is down while a lone server restarts; running pods stay up.
+2. Check from any machine on the LAN. This should print a number above 0:
 
    ```bash
    curl -s http://192.168.4.82:2381/metrics | grep -c etcd_disk_backend_commit
    ```
 
-3. Set `etcd_metrics_targets` in `variables.tf` to `["192.168.4.82"]`, commit it, and `terraform apply` here.
+3. Add its LAN IP to `etcd_metrics_targets` in `variables.tf`, commit it, and `terraform apply` here.
 
-Doing step 3 before step 1 makes Prometheus report etcd as down, with a critical alert. The chart's own etcd alerts (no leader, slow disk writes, database nearly full) start working at the same time as ours. When another server joins, add its IP.
+If you do step 3 first, Prometheus reports etcd as down, with a critical alert. The chart's own etcd alerts (no leader, slow disk writes, database nearly full) read the same metrics as ours.
 
 ---
 
@@ -179,7 +173,7 @@ node_reboot_required
 | `prometheus_retention` | `30d` | Prometheus data retention |
 | `prometheus_storage_size` | `20Gi` | Prometheus PVC size |
 | `grafana_storage_size` | `2Gi` | Grafana PVC size |
-| `etcd_metrics_targets` | `[]` | LAN IPs of the k3s servers to scrape etcd metrics from (see "Turning on etcd metrics") |
+| `etcd_metrics_targets` | `["192.168.4.82"]` | LAN IPs of the k3s servers to scrape etcd metrics from (see "etcd metrics"). Empty turns it off |
 | `thanos_sidecar_enabled` | `true` | Not used by the module; the sidecar is always on |
 | `thanos_object_store_config` | `""` | Thanos objstore YAML — empty = no-op mode |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |
