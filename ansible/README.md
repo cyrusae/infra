@@ -227,14 +227,15 @@ Using UUID in fstab rather than the device name (`/dev/sdb`) is important — de
 
 ## Compressed swap (zswap)
 
-`roles/zswap` makes every node compress memory it swaps out and keep it in RAM, and only use the swap file on disk once that fills up or RAM is still short. It works without a reboot, and doesn't touch GRUB.
+`roles/zswap` makes every node except Babbage compress memory it swaps out and keep it in RAM, and only use the swap file on disk once that fills up or RAM is still short. It works without a reboot, and doesn't touch GRUB.
 
 ```bash
 ansible-playbook -i inventory/hosts.ini site.yml --tags zswap --ask-vault-pass
 ```
 
+- **Not on Babbage:** its CPU has a faulty core, and on Ubuntu 24.04's kernel a compressed page that comes back wrong can crash the machine. Its `host_vars` has `zswap_enabled: false`, and the role keeps it off there.
 - **Is it on?** `grep . /sys/module/zswap/parameters/*` on the node shows `enabled:Y`.
-- **Is it doing anything?** `grep -i zswap /proc/meminfo`. `Zswapped` is how much memory was swapped out, and `Zswap` is the RAM it takes compressed. Both stay at 0 until the node swaps. In Grafana it's `node_memory_Zswap_bytes`.
+- **Is it doing anything?** `grep -i zswap /proc/meminfo`. `Zswapped` is how much memory was swapped out, and `Zswap` is the RAM it takes compressed. Both stay at 0 until the node swaps. For nodes in the cluster, Grafana has it as `node_memory_Zswap_bytes`.
 - **Turn it off:** set `zswap_enabled: false` in that node's `host_vars` and run the command above. Until the next run or reboot, `echo N | sudo tee /sys/module/zswap/parameters/enabled` does the same. Pages already compressed stay there until they're needed.
 - **It needs swap behind it.** The role doesn't create any; on a node without swap it says so and has no effect.
 - **It doesn't help pods.** Kubernetes keeps them out of swap by default. It helps the OS, k3s and etcd.
