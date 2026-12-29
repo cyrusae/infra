@@ -24,3 +24,21 @@ spec:
             description: >-
               Dot can't answer messages or run her schedule until it's back.
               Start with `kubectl -n dot describe pod`.
+        - alert: DotLogsDumpStale
+          # The second half covers a dump that has never succeeded. Quiet until
+          # Dot has been started, since there's nothing to dump before that.
+          expr: >-
+            (time() - (
+              kube_cronjob_status_last_successful_time{namespace="dot",cronjob="dot-logs-dump"}
+              or kube_cronjob_created{namespace="dot",cronjob="dot-logs-dump"}
+            ) > 26 * 3600)
+            and on() kube_deployment_spec_replicas{namespace="dot",deployment="dot-gateway"} > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Dot's logs haven't been copied for over a day
+            description: >-
+              Last good copy (or the CronJob's creation, if there has never been
+              one) was {{ $value | humanizeDuration }} ago. Look at
+              `kubectl -n dot get jobs` and the newest job's log.

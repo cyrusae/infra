@@ -1,0 +1,104 @@
+---
+# Nightly copy of Dot's logs: her journal and message history, which git leaves
+# out. On the same disk as the originals until the off-machine copy exists, so it
+# covers a mistake, NOT a dead disk. README.md, "Backups".
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-dumps
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dot-logs-dump
+spec:
+  # After belt's at 3:15, and clear of Dot's 3:00 jobs.
+  schedule: "45 3 * * *"
+  timeZone: America/Los_Angeles
+  startingDeadlineSeconds: 43200
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 172800
+      template:
+        metadata:
+          labels:
+            app: dot-logs-dump
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          # On the gateway's node: its volume can only be mounted there.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app: dot-gateway
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: dump
+              image: registry.dawnfire.casa/dot-gateway
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/bash", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  umask 077
+                  cd /dumps
+                  rm -f ./*.partial
+                  file="dot-logs-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+                  # Left out: a login, and attachments, which she deletes after
+                  # 30 days anyway unless she has saved them to the vault.
+                  # Exit status 1 only means a log grew while it was being read.
+                  tar --exclude=logs/.bsky_session.json --exclude=logs/attachments \
+                    -czf "$file.partial" -C /state/repo/poc logs || [ $? -eq 1 ]
+                  # Read all of it back, and make sure her journal is in it. (Not grep -q:
+                  # that stops early, which makes tar fail on a big archive.)
+                  tar -tzf "$file.partial" | grep -x logs/journal.jsonl
+                  mv "$file.partial" "$file"
+                  # Keep the newest 7. Only reached if today's is good.
+                  ls -1 dot-logs-*.tar.gz | sort -r | tail -n +8 | xargs -r rm --
+                  ls -lh
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: state
+                  mountPath: /state
+                  readOnly: true
+                - name: dumps
+                  mountPath: /dumps
+          volumes:
+            - name: state
+              persistentVolumeClaim:
+                claimName: dot-state
+            - name: dumps
+              persistentVolumeClaim:
+                claimName: dot-dumps

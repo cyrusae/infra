@@ -8,6 +8,7 @@ resources:
   - namespace.yaml
   - networkpolicy.yaml
   - pvc.yaml
+  - backup.yaml
   # Uncomment once they're sealed (README.md, "First start", step 2).
   # - dot-gateway.sealed.yaml
   # - dot-runner.sealed.yaml

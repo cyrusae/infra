@@ -26,8 +26,9 @@ into saying something.
 | `dot-state` PVC | a checkout of the dot repo, plus logs. Memory is pushed to GitHub every ten minutes |
 | `dot-workbench` PVC | her home folder and Claude Code's transcripts |
 | NetworkPolicies | the wall between the two pods, and around both |
+| `dot-logs-dump` CronJob and the `dot-dumps` PVC | a nightly copy of her logs |
 | Reloader annotation | secrets are read at startup |
-| `PrometheusRule` | a pod that should be up and isn't. Failed turns she reports herself, on Discord |
+| `PrometheusRule` | a pod that should be up and isn't, or a missed dump. Failed turns she reports herself, on Discord |
 
 | Secret | Keys | Read by |
 |---|---|---|
@@ -49,7 +50,10 @@ for part in gateway workbench; do
 done
 ```
 
-Then set both `newTag`s in `kustomization.yaml` to `$TAG` and merge.
+Then set both `newTag`s in `kustomization.yaml` to `$TAG` and merge. Changes to her
+prompt, settings, schedule or vault need none of this: they reach her within ten minutes
+of being merged to the dot repo's `main`. (Settings in `config.yaml` other than the
+website shortlist wait for the next restart.)
 
 ## First start
 
@@ -123,9 +127,21 @@ from: the gateway clones `main` for her prompt and settings.
 
 ## Backups
 
-Blocks, vault and schedule go to GitHub every ten minutes, and Dot sends a DM if that
-fails three times running. **The logs don't go anywhere.** Until that's settled, copy
-them off now and then:
+| What | Where | How often |
+|---|---|---|
+| blocks, vault, schedule | GitHub, off this machine. Dot sends a DM if it fails three times running | every ten minutes |
+| logs: journal, messages, turn history | the `dot-dumps` volume, newest 7 kept | nightly at 3:45 |
+| the workbench's home folder | nowhere. Losing it costs open conversations and her code experiments | |
+
+**The dumps are on the same disk as the logs** until one of these exists. Both should
+need little or nothing here:
+
+- **The nightly Google Drive copy (VolSync, planned):** point it at `dot-dumps`. Those
+  files hold private conversations, so the copy should be encrypted.
+- **Longhorn backups:** once on, all three volumes are in its `default` group. That's
+  fine for them, unlike belt's: they hold plain files, not a running database.
+
+Until then, now and then:
 
 ```sh
 kubectl -n dot exec deploy/dot-gateway -c coordinator -- tar czf - -C /state/repo/poc logs \

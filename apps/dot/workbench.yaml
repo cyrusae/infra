@@ -46,15 +46,10 @@ spec:
           type: RuntimeDefault
       initContainers:
         # Her own copy of her code, to read and change. Hers is never what runs.
+        # A new release reaches it here, without touching anything she's changed.
         - name: code
           image: registry.dawnfire.casa/dot-workbench
-          command: ["sh", "-euc"]
-          args:
-            - |
-              [ -d /home/dot/code ] && exit 0
-              mkdir /home/dot/code.new
-              cp -r /app/*.py /app/*.json /app/pyproject.toml /app/uv.lock /app/orchestrator /home/dot/code.new/
-              mv /home/dot/code.new /home/dot/code
+          args: ["python", "/app/code_copy.py"]
           securityContext: &locked
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

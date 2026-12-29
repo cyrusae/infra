@@ -1,7 +1,7 @@
 ---
 # Dot's memory: a git checkout (blocks, vault, schedule) plus logs, which git
-# ignores. The checkout is pushed to GitHub every ten minutes. THE LOGS HAVE NO
-# OTHER COPY: README.md, "Backups".
+# ignores. The checkout is pushed to GitHub every ten minutes; backup.yaml copies
+# the logs nightly.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
