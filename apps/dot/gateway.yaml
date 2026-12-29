@@ -156,6 +156,22 @@ spec:
               value: 0.0.0.0
             - name: DOT_OBSIDIAN
               value: /obsidian/vault
+            - name: GROBID_URL
+              value: http://grobid.grobid.svc:8070
+            # The Dawnfire servers, straight to their Services. HOST is the name each
+            # one answers to. Only the tools listed in dawnfire.py are passed on.
+            - name: DOT_ZOTERO_URL
+              value: http://zotero-mcp.zotero-mcp.svc:8000/mcp
+            - name: DOT_ZOTERO_HOST
+              value: mcp-zotero.dawnfire.casa
+            - name: DOT_GRAFANA_URL
+              value: http://grafana-mcp.claude-mcp.svc:8000/mcp
+            - name: DOT_GRAFANA_HOST
+              value: mcp-grafana.dawnfire.casa
+            - name: DOT_CLUSTER_URL
+              value: http://k8s-mcp.claude-mcp.svc:8080/mcp
+            - name: DOT_RECALL_URL
+              value: http://dot-search:8181
             - name: RTFC_URL
               value: http://rtfc.rtfc.svc:8000
             - name: HOME
@@ -176,6 +192,13 @@ spec:
             # Notion and Todoist. She starts without them.
             - secretRef:
                 name: dot-assistant
+                optional: true
+            # Zotero and Grafana logins, and what the search pod fetches notes with.
+            - secretRef:
+                name: dot-dawnfire
+                optional: true
+            - secretRef:
+                name: dot-search
                 optional: true
           ports:
             - name: tools

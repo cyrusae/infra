@@ -39,6 +39,8 @@ into saying something.
 | `dot-claude` | `CLAUDE_CODE_OAUTH_TOKEN` | workbench |
 | `dot-git` | `key` (deploy key), `url` | gateway |
 | `dot-assistant`, optional | `NOTION_TOKEN`, `TODOIST_TOKEN` | gateway |
+| `dot-dawnfire`, optional | `DOT_ZOTERO_AUTH`, `DOT_GRAFANA_AUTH` | gateway |
+| `dot-search`, optional | `DOT_CORPUS_TOKEN` | gateway, search |
 
 ## Releasing a new version
 
@@ -46,13 +48,13 @@ From `poc/` in the dot repo, on Ariel:
 
 ```sh
 TAG=$(git rev-parse --short HEAD)
-for part in gateway workbench obsidian; do
+for part in gateway workbench obsidian search; do
   docker buildx build --builder babbage --platform linux/amd64 --target $part \
     -t registry.dawnfire.casa/dot-$part:$TAG --push .
 done
 ```
 
-Then set all three `newTag`s in `kustomization.yaml` to `$TAG` and merge. Changes to her
+Then set all four `newTag`s in `kustomization.yaml` to `$TAG` and merge. Changes to her
 prompt, settings, schedule or vault need none of this: they reach her within ten minutes
 of being merged to the dot repo's `main`. (Settings in `config.yaml` other than the
 website shortlist wait for the next restart.)
@@ -164,6 +166,47 @@ kubectl -n dot logs deploy/dot-gateway -c obsidian -f     # starts within a minu
 It downloads and never uploads: `obsidian-sync.sh` in the dot repo sets that before
 every sync. The client is in beta, so check the first sync against the app. Its login is
 to the whole Obsidian account; it stays on this volume, out of reach of her tools.
+
+## Zotero, Grafana and the cluster
+
+The gateway goes straight to the servers behind the Dawnfire portal, whose own login
+needs a person. She gets the reading tools listed in `dawnfire.py` in the dot repo and no
+others: nothing that adds to Zotero, and no logs, since those hold other apps' text.
+Kubernetes needs no login from here. For the other two, reuse the tokens that exist:
+
+```sh
+Z=$(kubectl -n zotero-mcp get secret zotero-mcp -o jsonpath='{.data.auth-token}' | base64 -d)
+G=$(kubectl -n claude-mcp get secret grafana-mcp-credentials -o jsonpath='{.data.server-token}' | base64 -d)
+printf 'DOT_ZOTERO_AUTH=Bearer %s\nDOT_GRAFANA_AUTH=Bearer %s\n' "$Z" "$G" \
+  | kubectl create secret generic dot-dawnfire -n dot --from-env-file=/dev/stdin --dry-run=client -o yaml \
+  | kubeseal --format yaml > apps/dot/dot-dawnfire.sealed.yaml; unset Z G
+```
+
+GROBID (`read_paper`) needs nothing.
+
+## Search by meaning
+
+Off until there's a machine for it that isn't Babbage; the Deployment refuses to run
+there. It wants about 1 GB of memory and some CPU while indexing. It covers her vault,
+conversations, journal and the Obsidian copy, and runs up to twenty minutes behind.
+
+```sh
+kubectl create secret generic dot-search -n dot \
+  --from-literal=DOT_CORPUS_TOKEN=$(openssl rand -hex 32) --dry-run=client -o yaml \
+  | kubeseal --format yaml > apps/dot/dot-search.sealed.yaml
+```
+
+Uncomment it in `kustomization.yaml`, set `replicas: 1` in `search.yaml`, merge, then
+watch the first index: `kubectl -n dot logs deploy/dot-search -c indexer -f`. If the node
+has no Longhorn disk of its own the volume is reached over the network, which is fine.
+
+## Approving her code changes
+
+She sends changes with `propose_change`. The card shows which files, warns if any of them
+are part of what keeps her contained, and has the whole diff in its thread. **Merge it**
+commits to the dot repo's `main`; it doesn't run until you release a new version. The test
+result on the card is her word for it. GitHub runs the tests again on `main`, so look
+there before releasing.
 
 ## Backups
 

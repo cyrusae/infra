@@ -38,9 +38,11 @@ spec:
         - port: 3128
           protocol: TCP
 ---
-# In: the workbench for tools and web access (not approvals), rtfc for approvals.
-# Out: DNS, the workbench, rtfc, and the public internet on web ports. Nothing on
-# the home network or tailnet, so a page can't talk Dot into opening the router.
+# In: the workbench for tools and web access (not approvals), rtfc for approvals, and
+# the search pod for the notes it indexes.
+# Out: DNS, the workbench, the search pod, rtfc, GROBID, the MCP servers she uses, and
+# the public internet on web ports. Nothing on the home network or tailnet, so a page
+# can't talk Dot into opening the router.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -59,6 +61,13 @@ spec:
         - port: 8001
           protocol: TCP
         - port: 3128
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app: dot-search
+      ports:
+        - port: 8001
           protocol: TCP
     - from:
         - namespaceSelector:
@@ -85,6 +94,36 @@ spec:
             matchLabels:
               app: dot-workbench
       ports:
+        - port: 8080
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app: dot-search
+      ports:
+        - port: 8181
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: grobid
+      ports:
+        - port: 8070
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: zotero-mcp
+      ports:
+        - port: 8000
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: claude-mcp
+      ports:
+        - port: 8000
+          protocol: TCP
         - port: 8080
           protocol: TCP
     - to:

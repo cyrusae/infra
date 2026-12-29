@@ -17,8 +17,11 @@ resources:
   # - dot-git.sealed.yaml
   # Optional, whenever it's ready ("Notion, Todoist and Obsidian").
   # - dot-assistant.sealed.yaml
+  # - dot-dawnfire.sealed.yaml
+  # - dot-search.sealed.yaml
   - gateway.yaml
   - workbench.yaml
+  - search.yaml
   - prometheusrule.yaml
 
 labels:
@@ -31,6 +34,8 @@ images:
   - name: registry.dawnfire.casa/dot-gateway
     newTag: "TAG"
   - name: registry.dawnfire.casa/dot-obsidian
+    newTag: "TAG"
+  - name: registry.dawnfire.casa/dot-search
     newTag: "TAG"
   - name: registry.dawnfire.casa/dot-workbench
     newTag: "TAG"

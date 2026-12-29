@@ -1,5 +1,5 @@
 ---
-# Only Traefik may open a connection to these pods. Without this, any pod in
+# Only Traefik and Dot's gateway may open a connection to these pods. Without this, any pod in
 # the cluster could call the MCP endpoints directly and skip the auth that
 # sits in front of them. k3s enforces NetworkPolicy out of the box.
 # Kubelet probes come from the node, which NetworkPolicy doesn't block.
@@ -18,3 +18,11 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: traefik
+        # Dot's gateway, straight to the pods. For k8s-mcp this policy is the
+        # only check, since its password is asked for by Traefik.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: dot
+          podSelector:
+            matchLabels:
+              app: dot-gateway
