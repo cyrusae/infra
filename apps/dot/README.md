@@ -67,7 +67,7 @@ starts nothing.
 Before any of it, the dot repo's `main` must have the code these images are built
 from: the gateway clones `main` for her prompt and settings.
 
-1. **Build the images** (above) and set the tags.
+1. **Build the images** (above) and set the tags. Done for the first start: `019a68a`.
 2. **Seal the secrets.** From the infra repo root. Nothing is printed or saved.
 
    ```sh

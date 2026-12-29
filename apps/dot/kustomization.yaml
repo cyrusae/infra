@@ -32,10 +32,10 @@ labels:
 
 images:
   - name: registry.dawnfire.casa/dot-gateway
-    newTag: "TAG"
+    newTag: "019a68a"
   - name: registry.dawnfire.casa/dot-obsidian
-    newTag: "TAG"
+    newTag: "019a68a"
   - name: registry.dawnfire.casa/dot-search
-    newTag: "TAG"
+    newTag: "019a68a"
   - name: registry.dawnfire.casa/dot-workbench
-    newTag: "TAG"
+    newTag: "019a68a"

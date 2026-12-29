@@ -113,10 +113,9 @@ spec:
               cpu: 100m
               memory: 512Mi
             limits:
-              # Low CPU on purpose while Babbage is the only node: heavy load can
-              # trigger its CPU fault (apps/zotero-mcp/README.md).
-              cpu: "2"
-              memory: 3Gi
+              # Room for rendering video, which she does here.
+              cpu: "4"
+              memory: 4Gi
           volumeMounts: *mounts
       volumes:
         - name: home
