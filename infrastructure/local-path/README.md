@@ -70,21 +70,26 @@ kubectl get pv -o custom-columns=NAME:.metadata.name,CLASS:.spec.storageClassNam
 It should print nothing. If it prints a volume, stop: k3s's uninstall would
 leave that volume without a provisioner.
 
-The order matters for two reasons. This copy's StorageClass has the same name
-as k3s's, so the HelmRelease would fail while k3s's exists. And until k3s's
-copy is gone, making `longhorn-bulk` the default would leave the cluster with
-two defaults.
+Step 1 has to come before step 3: this copy's StorageClass has the same name as
+k3s's, so the HelmRelease would fail while k3s's exists. Step 2 can happen any
+time, and may already be done. If it's first, the cluster has two defaults for
+a while, and Kubernetes uses the newer class, which is `longhorn-bulk`.
 
 1. **Remove k3s's copy.** After this PR is merged:
 
    ```bash
    ansible-playbook -i inventory/hosts.ini site-k3s.yml --ask-vault-pass --limit babbage
+   ssh babbage sudo systemctl restart k3s
    ```
 
-   The config file changes, so the role restarts k3s on Babbage: a short outage
-   for the whole cluster while Babbage is the only server. On restart k3s
-   uninstalls the disabled addon. The same run creates
-   `/mnt/storage/local-path` and its marker file. Check:
+   The playbook writes the new config file but doesn't restart k3s for it; it
+   prints a warning that a restart is needed, and the second command is that
+   restart. The Kubernetes API is down while k3s starts, since Babbage is the
+   only server; running pods stay up. On restart k3s uninstalls the disabled
+   addon. The playbook run also creates `/mnt/storage/local-path` and its marker
+   file. The same restart turns on etcd's metrics
+   (`terraform/08-prometheus-grafana/README.md`, "Turning on etcd metrics").
+   Check:
 
    ```bash
    kubectl get storageclass                                   # no local-path

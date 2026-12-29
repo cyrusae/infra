@@ -36,3 +36,10 @@ disable:
   - traefik
   - servicelb
   - local-storage
+
+# Serve embedded etcd's metrics on this server's LAN address, port 2381, so
+# Prometheus can scrape them. Without it they're on localhost only, and the
+# etcd alerts have no data. Plain HTTP with no login, so anyone on the LAN can
+# read them: numbers such as latency and database size, not cluster data.
+# Prometheus side: etcd_metrics_targets in terraform/08-prometheus-grafana.
+etcd-expose-metrics: true
