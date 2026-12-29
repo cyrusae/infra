@@ -101,6 +101,10 @@ spec:
                 name: dot-tools
             - secretRef:
                 name: dot-claude
+            # Only used when config.yaml says `backend: api`.
+            - secretRef:
+                name: dot-claude-api
+                optional: true
           ports:
             - name: runner
               containerPort: 8080

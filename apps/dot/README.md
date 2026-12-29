@@ -39,6 +39,7 @@ into saying something.
 | `dot-runner` | `DOT_RUNNER_TOKEN` | both |
 | `dot-tools` | `DOT_TOOLS_TOKEN` | both |
 | `dot-claude` | `CLAUDE_CODE_OAUTH_TOKEN` | workbench |
+| `dot-claude-api`, optional | `DOT_ANTHROPIC_API_KEY` | workbench |
 | `dot-git` | `key` (deploy key), `url` | gateway |
 | `dot-assistant`, optional | `NOTION_TOKEN`, `TODOIST_TOKEN` | gateway |
 | `dot-dawnfire`, optional | `DOT_ZOTERO_AUTH`, `DOT_GRAFANA_AUTH` | gateway |
@@ -209,6 +210,32 @@ are part of what keeps her contained, and has the whole diff in its thread. **Me
 commits to the dot repo's `main`; it doesn't run until you release a new version. The test
 result on the card is her word for it. GitHub runs the tests again on `main`, so look
 there before releasing.
+
+## Her model, and paying for the API instead
+
+Both are in `config.yaml` in the dot repo, under `harness`. A change on `main` reaches her
+within ten minutes, with no restart or new image.
+
+- `model`: `opus`, `sonnet`, or a full name. Everything follows it except jobs in
+  `scheduler.yaml` that name their own.
+- `backend`: `subscription` uses the Claude plan. `api` bills each token to an API key,
+  which has to exist first. **Give that key a workspace of its own with a monthly spend
+  limit:** her shell can read it, as it can the login. `api_turn_limit_usd` also stops any
+  one turn that gets too expensive.
+
+```sh
+read -rs K && printf '%s' "$K" | kubectl create secret generic dot-claude-api -n dot \
+  --from-file=DOT_ANTHROPIC_API_KEY=/dev/stdin --dry-run=client -o yaml \
+  | kubeseal --format yaml > apps/dot/dot-claude-api.sealed.yaml; unset K
+```
+
+What her turns would have cost on the API, by month and model (Claude Code's estimate):
+
+```sh
+kubectl -n dot exec deploy/dot-gateway -c coordinator -- cat /state/repo/poc/logs/events.jsonl \
+  | jq -rs 'map(select(.usd_at_api_prices)) | group_by([.timestamp[:7], .model])[]
+      | "\(.[0].timestamp[:7]) \(.[0].model): \(length) turns, $\(map(.usd_at_api_prices) | add | round)"'
+```
 
 ## The gallery
 

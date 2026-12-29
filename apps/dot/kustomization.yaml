@@ -19,6 +19,7 @@ resources:
   # - dot-assistant.sealed.yaml
   # - dot-dawnfire.sealed.yaml
   # - dot-search.sealed.yaml
+  # - dot-claude-api.sealed.yaml
   - gateway.yaml
   - ingress.yaml
   - workbench.yaml
