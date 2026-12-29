@@ -50,7 +50,7 @@ ansible/
     ├── storage/                # mounts data drives; only formats a blank drive you've named
     ├── network/                # stable DHCP identity, public DNS
     ├── display/                # auto-login user for the attached screen
-    ├── tailscale/              # joins the tailnet; subnet routes and exit node where set; restarts it if stuck
+    ├── tailscale/              # joins the tailnet; subnet routes and exit node where set
     │
     │   # ── site.yml: some nodes ─────────────────────────────────
     ├── laptop/                 # no sleep, ignore the lid, Wi-Fi off once wired
