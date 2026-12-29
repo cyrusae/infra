@@ -2,10 +2,9 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # One line per app that builds itself. Uncomment a line to switch an app on,
-# comment it out to switch it off.
+# comment it out to switch it off. First check that the commit production runs is
+# on the app's main branch (../README.md).
 resources:
   - xteiro.yaml
   # - rtfc.yaml
-  # Before belt: merge its branch capture/storage. Production was released from
-  # there, so an image built from main without it would be a step back.
   # - belt.yaml

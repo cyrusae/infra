@@ -82,7 +82,13 @@ Uncomment or comment its line in `repos/kustomization.yaml`, and merge. Switchin
 
 **To add an app**, copy a file in `repos/`. Its name has to be the GitHub repo's name and the image's name, the repo has to be public, and its Dockerfile has to be at the top of the repo. A private repo would need a deploy key here and in the clone step.
 
-**Merge belt's `capture/storage` branch before switching belt on.** On Dec 28, production ran a commit from that branch which wasn't on `main` yet, so a build of `main` would have been a step back.
+**Before switching an app on, check that what production runs is on `main`.** Only `main` gets built, so a version released from another branch would be replaced by older code. With the commit from `newTag` in `apps/<app>/kustomization.yaml`, and the app's repo beside this one:
+
+```sh
+git -C ../belt fetch origin && git -C ../belt merge-base --is-ancestor 8624de0 origin/main && echo "on main"
+```
+
+On Dec 28 all three were.
 
 ## Costs
 
