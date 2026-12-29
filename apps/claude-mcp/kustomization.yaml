@@ -23,6 +23,6 @@ labels:
 images:
   # Pinned by hand. Renovate should pick these up as image bumps.
   - name: ghcr.io/containers/kubernetes-mcp-server
-    newTag: v0.1.0
+    newTag: v0.1.3
   - name: docker.io/grafana/mcp-grafana
     newTag: 2.10.0

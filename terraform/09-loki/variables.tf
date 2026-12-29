@@ -14,7 +14,7 @@ variable "chart_version" {
   description = "Loki Helm chart version (grafana/loki). NOTE: Loki OSS chart is migrating to grafana-community/helm-charts as of March 16, 2026 — pin this and check for repo changes."
   type        = string
   # renovate: datasource=helm depName=loki registryUrl=https://grafana-community.github.io/helm-charts
-  default     = "9.3.3"
+  default     = "9.3.7"
 }
 
 variable "alloy_chart_version" {

@@ -46,7 +46,7 @@ variable "chart_version" {
   EOT
   type        = string
   # renovate: datasource=helm depName=nvidia-device-plugin registryUrl=https://nvidia.github.io/k8s-device-plugin
-  default     = "0.19.0"
+  default     = "0.19.3"
 }
 
 variable "taint_gpu_node" {
