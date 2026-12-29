@@ -213,11 +213,14 @@ there before releasing.
 
 ## Her model, and paying for the API instead
 
-Both are in `config.yaml` in the dot repo, under `harness`. A change on `main` reaches her
+These are in `config.yaml` in the dot repo, under `harness`. A change on `main` reaches her
 within ten minutes, with no restart or new image.
 
-- `model`: `opus`, `sonnet`, or a full name. Everything follows it except jobs in
-  `scheduler.yaml` that name their own.
+- `models`: one each for `conversation`, `reflection` and `background` turns. `opus`,
+  `sonnet`, or a full name.
+- `pause_scheduled_at`: how much of the plan's 5-hour or weekly limit may be used before
+  scheduled jobs wait. She shares both limits with you. If the plan runs out altogether,
+  messages wait too, and she says until when.
 - `backend`: `subscription` uses the Claude plan. `api` bills each token to an API key,
   which has to exist first. **Give that key a workspace of its own with a monthly spend
   limit:** her shell can read it, as it can the login. `api_turn_limit_usd` also stops any
