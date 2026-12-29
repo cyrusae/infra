@@ -107,6 +107,11 @@ locals {
         kubeControllerManager  = false
         kubeProxy              = false
       }
+      # homelab-rules has its own copy of this one (EtcdHighCommitDurations,
+      # same threshold). Without this, one slow disk sends two alerts.
+      disabled = {
+        etcdHighCommitDurations = true
+      }
     }
 
     prometheus = {
@@ -124,8 +129,50 @@ locals {
           "cert-manager.io/cluster-issuer" = var.cert_issuer
         }
       }
+
+      # What the Longhorn and certificate alerts in alerts.tf read. The
+      # monitors live here rather than in those modules' charts because the
+      # ServiceMonitor type doesn't exist until this chart has been installed,
+      # and on a rebuild those modules come first.
+      additionalServiceMonitors = [
+        {
+          # longhorn-manager's NetworkPolicy only lets Prometheus in because
+          # 01-longhorn sets networkPolicies.metricsScrapeSources.
+          name              = "longhorn"
+          selector          = { matchLabels = { app = "longhorn-manager" } }
+          namespaceSelector = { matchNames = ["longhorn-system"] }
+          endpoints         = [{ port = "manager" }]
+        },
+        {
+          name = "cert-manager"
+          selector = {
+            matchLabels = {
+              "app.kubernetes.io/name"      = "cert-manager"
+              "app.kubernetes.io/component" = "controller"
+            }
+          }
+          namespaceSelector = { matchNames = ["cert-manager"] }
+          endpoints = [{
+            port = "http-metrics"
+            # Keep the certificate's own namespace. Otherwise every series
+            # says namespace="cert-manager", where the scrape came from.
+            honorLabels = true
+          }]
+        },
+      ]
+
       prometheusSpec = {
         retention = var.prometheus_retention
+
+        # etcd, off until etcd_metrics_targets is set (see variables.tf).
+        # The chart's own kubeEtcd.endpoints can't do this on a cluster that is
+        # already running: Kubernetes has made an empty Endpoints object with
+        # the name the chart wants, and Helm refuses to take it over. The job
+        # name must contain "etcd" for the chart's etcd alerts to match it.
+        additionalScrapeConfigs = length(var.etcd_metrics_targets) == 0 ? [] : [{
+          job_name       = "kube-etcd"
+          static_configs = [{ targets = [for ip in var.etcd_metrics_targets : "${ip}:2381"] }]
+        }]
 
         # OTLP intake (telemetry plan, gate G2). Alloy forwards OTLP metrics
         # to /api/v1/otlp/v1/metrics; Prometheus stores them like scraped ones.

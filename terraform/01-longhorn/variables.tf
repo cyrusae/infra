@@ -18,7 +18,7 @@ variable "chart_version" {
   description = "Longhorn Helm chart version."
   type        = string
   # renovate: datasource=helm depName=longhorn registryUrl=https://charts.longhorn.io
-  default     = "1.13.0"
+  default     = "1.13.1"
 }
 
 variable "namespace" {

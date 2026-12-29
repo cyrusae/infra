@@ -1,0 +1,7 @@
+# Managed by Ansible (roles/common).
+[Unit]
+Description=Tell node-exporter whether this node needs a reboot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/reboot-required-metrics

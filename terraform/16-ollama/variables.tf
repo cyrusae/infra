@@ -59,5 +59,5 @@ variable "ollama_image" {
   description = "Ollama Docker image tag."
   type        = string
   # renovate: datasource=docker depName=ollama/ollama
-  default     = "ollama/ollama:0.40.21"
+  default     = "ollama/ollama:0.40.26"
 }
