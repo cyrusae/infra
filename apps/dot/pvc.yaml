@@ -16,6 +16,20 @@ spec:
     requests:
       storage: 10Gi
 ---
+# A copy of an Obsidian vault, and the login that downloads it. Both can be made
+# again (README.md, "Notion, Todoist and Obsidian").
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-obsidian
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 5Gi
+---
 # The workbench's home folder: Claude Code's transcripts and whatever Dot is
 # tinkering with. Losing it costs her open conversations, not her memory.
 apiVersion: v1

@@ -1,8 +1,9 @@
 ---
-# Everything with a password. Three containers from one image, sharing Dot's state:
+# Everything with a password. The first three containers share an image and Dot's state:
 #   coordinator  Discord, the schedule, approvals, saving memory to GitHub
 #   tools        her tools, served to the workbench
 #   egress       the workbench's way out to the web, limited to allowed sites
+#   obsidian     downloads a copy of an Obsidian vault for the tools to read
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -48,7 +49,7 @@ spec:
           args:
             - |
               [ -d /state/repo/.git ] || git clone "$DOT_REPO" /state/repo
-              mkdir -p /state/repo/poc/logs
+              mkdir -p /state/repo/poc/logs /obsidian/vault /obsidian/config
           env: &gitEnv
             - name: DOT_REPO
               valueFrom:
@@ -92,15 +93,21 @@ spec:
               memory: 64Mi
             limits:
               memory: 512Mi
-          volumeMounts: &gitMounts
-            - name: state
+          volumeMounts:
+            - name: obsidian
+              mountPath: /obsidian
+            - &state
+              name: state
               mountPath: /state
-            - name: tmp
+            - &tmp
+              name: tmp
               mountPath: /tmp
-            - name: git-key
+            - &gitKey
+              name: git-key
               mountPath: /etc/dot-git
               readOnly: true
-            - name: known-hosts
+            - &knownHosts
+              name: known-hosts
               mountPath: /etc/dot-known-hosts
               readOnly: true
       containers:
@@ -137,7 +144,7 @@ spec:
               memory: 192Mi
             limits:
               memory: 768Mi
-          volumeMounts: *gitMounts
+          volumeMounts: [*state, *tmp, *gitKey, *knownHosts]
         - name: tools
           image: registry.dawnfire.casa/dot-gateway
           imagePullPolicy: IfNotPresent
@@ -147,6 +154,8 @@ spec:
               value: /state/repo/poc
             - name: DOT_TOOLS_HOST
               value: 0.0.0.0
+            - name: DOT_OBSIDIAN
+              value: /obsidian/vault
             - name: RTFC_URL
               value: http://rtfc.rtfc.svc:8000
             - name: HOME
@@ -164,6 +173,10 @@ spec:
                 name: dot-gateway
             - secretRef:
                 name: dot-tools
+            # Notion and Todoist. She starts without them.
+            - secretRef:
+                name: dot-assistant
+                optional: true
           ports:
             - name: tools
               containerPort: 8001
@@ -189,11 +202,14 @@ spec:
             limits:
               # Big PDFs and images are the peak.
               memory: 1Gi
-          volumeMounts: &stateMounts
-            - name: state
-              mountPath: /state
-            - name: tmp
-              mountPath: /tmp
+          volumeMounts:
+            - *state
+            - *tmp
+            # The notes only, not the login beside them.
+            - name: obsidian
+              mountPath: /obsidian/vault
+              subPath: vault
+              readOnly: true
         - name: egress
           image: registry.dawnfire.casa/dot-gateway
           imagePullPolicy: IfNotPresent
@@ -229,10 +245,32 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+        # Downloads only. Waits until it's set up by hand, and never exits: a
+        # failing container here would take her other tools down with it.
+        - name: obsidian
+          image: registry.dawnfire.casa/dot-obsidian
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HOME
+              value: /tmp
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 20m
+              memory: 96Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: obsidian
+              mountPath: /obsidian
+            - *tmp
       volumes:
         - name: state
           persistentVolumeClaim:
             claimName: dot-state
+        - name: obsidian
+          persistentVolumeClaim:
+            claimName: dot-obsidian
         - name: tmp
           emptyDir: {}
         - name: git-key

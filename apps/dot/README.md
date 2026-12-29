@@ -24,6 +24,7 @@ into saying something.
 |---|---|
 | Two Deployments, 1 replica each, `Recreate` | a second gateway would answer everything twice |
 | `dot-state` PVC | a checkout of the dot repo, plus logs. Memory is pushed to GitHub every ten minutes |
+| `dot-obsidian` PVC | a copy of an Obsidian vault, and the login that downloads it |
 | `dot-workbench` PVC | her home folder and Claude Code's transcripts |
 | NetworkPolicies | the wall between the two pods, and around both |
 | `dot-logs-dump` CronJob and the `dot-dumps` PVC | a nightly copy of her logs |
@@ -37,6 +38,7 @@ into saying something.
 | `dot-tools` | `DOT_TOOLS_TOKEN` | both |
 | `dot-claude` | `CLAUDE_CODE_OAUTH_TOKEN` | workbench |
 | `dot-git` | `key` (deploy key), `url` | gateway |
+| `dot-assistant`, optional | `NOTION_TOKEN`, `TODOIST_TOKEN` | gateway |
 
 ## Releasing a new version
 
@@ -44,13 +46,13 @@ From `poc/` in the dot repo, on Ariel:
 
 ```sh
 TAG=$(git rev-parse --short HEAD)
-for part in gateway workbench; do
+for part in gateway workbench obsidian; do
   docker buildx build --builder babbage --platform linux/amd64 --target $part \
     -t registry.dawnfire.casa/dot-$part:$TAG --push .
 done
 ```
 
-Then set both `newTag`s in `kustomization.yaml` to `$TAG` and merge. Changes to her
+Then set all three `newTag`s in `kustomization.yaml` to `$TAG` and merge. Changes to her
 prompt, settings, schedule or vault need none of this: they reach her within ten minutes
 of being merged to the dot repo's `main`. (Settings in `config.yaml` other than the
 website shortlist wait for the next restart.)
@@ -126,6 +128,42 @@ from: the gateway clones `main` for her prompt and settings.
    $W curl -sS -m 5 --noproxy '*' https://1.1.1.1             # no way around it
    $W curl -sS -m 5 --noproxy '*' http://192.168.4.1          # no home network
    ```
+
+## Notion, Todoist and Obsidian
+
+Each works once it's connected, in any order. Until then her tools say so.
+
+**Notion.** At https://www.notion.so/profile/integrations make an internal integration
+with **Read content** and **Insert content** and nothing else, so Notion itself refuses
+edits. Then, in its access settings, pick the pages she should have. Sharing a page
+shares everything under it.
+
+**Todoist.** Copy the API token from Settings → Integrations → Developer. It can do
+anything your account can. Only her tools hold it to reading and adding, so it must
+never go in the workbench.
+
+```sh
+read -rs N; read -rs T        # paste each, then Enter
+printf 'NOTION_TOKEN=%s\nTODOIST_TOKEN=%s\n' "$N" "$T" \
+  | kubectl create secret generic dot-assistant -n dot --from-env-file=/dev/stdin --dry-run=client -o yaml \
+  | kubeseal --format yaml > apps/dot/dot-assistant.sealed.yaml; unset N T
+```
+
+Uncomment it in `kustomization.yaml` and merge. Reloader restarts the gateway.
+
+**Obsidian.** Needs an Obsidian Sync subscription. Once the gateway is running:
+
+```sh
+O="kubectl -n dot exec -it deploy/dot-gateway -c obsidian --"
+$O ob login                                     # email, password, 2FA code
+$O ob sync-list-remote                          # the vault's name
+$O ob sync-setup --path /obsidian/vault --vault "<name>" --device-name dot-homelab
+kubectl -n dot logs deploy/dot-gateway -c obsidian -f     # starts within a minute
+```
+
+It downloads and never uploads: `obsidian-sync.sh` in the dot repo sets that before
+every sync. The client is in beta, so check the first sync against the app. Its login is
+to the whole Obsidian account; it stays on this volume, out of reach of her tools.
 
 ## Backups
 
