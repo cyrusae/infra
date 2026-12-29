@@ -1,0 +1,106 @@
+---
+# roles/rex/tasks/main.yml
+# Rex (terminal and multiplexer, https://www.superlogical.com/rex): the server
+# that the iPhone and Mac apps connect to. Installs it from Rex's apt repo,
+# starts it at boot as the login user, and joins it to the tailnet as rex-<node>.
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags rex --ask-vault-pass
+#
+# Whoever can reach a Rex server has a shell as the user it runs as. Its
+# built-in Tailscale only lets in the tailnet user who signed the device in,
+# and it opens no port on the LAN.
+#
+# Docs: https://www.superlogical.com/rex/docs/linux/installation
+#       https://www.superlogical.com/rex/docs/linux/remote-access
+
+# -------------------------------------------------------
+# Package
+# These three files are the ones Rex's install script writes, with the same
+# names. force: false leaves a node's own copy alone if the script has run
+# there, so a node on the preview channel isn't switched (or downgraded).
+# -------------------------------------------------------
+
+- name: Download Rex apt signing key
+  ansible.builtin.get_url:
+    url: "{{ rex_repo_url }}/keys/rex-archive-keyring.gpg"
+    dest: /usr/share/keyrings/rex-archive-keyring.gpg
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+  become: true
+
+# Debian and Ubuntu have an unrelated package called rex (a Perl framework).
+- name: Take the rex package from Rex's repo only
+  ansible.builtin.copy:
+    content: |
+      Package: rex
+      Pin: origin {{ rex_repo_url | urlsplit('hostname') }}
+      Pin-Priority: 1001
+
+      Package: rex
+      Pin: release *
+      Pin-Priority: -1
+    dest: /etc/apt/preferences.d/rex
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+  become: true
+
+- name: Add Rex apt repository
+  ansible.builtin.copy:
+    content: |
+      Types: deb
+      URIs: {{ rex_repo_url }}/apt
+      Suites: {{ rex_channel }}
+      Components: main
+      Architectures: amd64
+      Signed-By: /usr/share/keyrings/rex-archive-keyring.gpg
+    dest: /etc/apt/sources.list.d/rex.sources
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+  become: true
+  register: rex_apt_source
+
+# Same idea as Tailscale's (roles/tailscale): lets the daily unattended-upgrades
+# run install new Rex versions. The pattern matches the Origin and Label fields
+# of the repo's InRelease file. A Rex server that's running keeps its version,
+# and its sessions, until it stops.
+#
+# Check it on a node with:
+#   sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i rex
+- name: Let unattended-upgrades install Rex updates
+  ansible.builtin.copy:
+    content: |
+      // Managed by Ansible (roles/rex). Adds Rex's apt repo to the origins
+      // unattended-upgrades may upgrade from.
+      Unattended-Upgrade::Origins-Pattern {
+          "origin=Superlogical,label=Rex";
+      };
+    dest: /etc/apt/apt.conf.d/55unattended-upgrades-rex
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+# A dry run doesn't write the source, so apt couldn't find the package yet.
+- name: Install Rex
+  ansible.builtin.apt:
+    name: rex
+    state: present
+    update_cache: true
+  become: true
+  when: not (ansible_check_mode and rex_apt_source is changed)
+
+# -------------------------------------------------------
+# Server
+# -------------------------------------------------------
+
+- name: Set up the Rex server
+  ansible.builtin.include_tasks:
+    file: server.yml
+    apply:
+      tags: rex
+  tags: rex

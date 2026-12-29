@@ -1,0 +1,55 @@
+---
+# roles/rex/tasks/server.yml
+# The personal Rex server: runs as the login user from that user's own systemd,
+# so none of this needs root apart from lingering. The package also ships
+# system-wide units (rex.service, rex.socket under /usr/lib/systemd/system);
+# those are for several people sharing one server and stay off.
+#
+# Every command below names /usr/bin/rex, because a copy installed by hand in
+# ~/.local/bin comes first on PATH.
+
+# Without this, systemd stops the user's services, and every Rex session with
+# them, when the last SSH session closes.
+- name: Keep the login user's services running after logout
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ ansible_user }}"
+    creates: "/var/lib/systemd/linger/{{ ansible_user }}"
+  become: true
+
+- name: Set up and start the login user's Rex server
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
+  block:
+    - name: Read how the Rex server starts now  # noqa: command-instead-of-module
+      ansible.builtin.command: systemctl --user show rex.service --property ExecStart --value
+      register: rex_exec_start
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    # Enables rex.socket for this user. This plain install comes before the one
+    # with the Tailscale flags, because Rex ignores a key once its Tailscale is
+    # already on.
+    - name: Install the Rex server
+      ansible.builtin.command: /usr/bin/rex server install
+      changed_when: true
+      when: "'/rex' not in rex_exec_start.stdout"
+
+    - name: Join the tailnet and stay joined after a restart
+      ansible.builtin.include_tasks:
+        file: tailscale.yml
+        apply:
+          tags: rex
+      when: rex_tailscale | bool
+
+# A copy from the install script's --user or --tarball mode never gets apt's
+# updates and hides the package's. A server still running from it carries on
+# until it stops. Last, so nothing above can leave a node without Rex.
+- name: Remove Rex copies that hide the package
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ ansible_facts['env']['HOME'] }}/.local/bin/rex"
+    - /usr/local/bin/rex
+  become: true

@@ -1,0 +1,18 @@
+---
+# roles/rex/defaults/main.yml
+
+# The release channel in Rex's apt repo: stable, preview or snapshot.
+rex_channel: stable
+rex_repo_url: https://pkgs.superlogical.com/rex
+
+# Rex joins the tailnet as a device of its own, apart from the node's own
+# Tailscale, so it still answers when tailscaled is stuck or stopped. false
+# leaves Rex reachable over SSH only.
+rex_tailscale: true
+rex_tailscale_hostname: "rex-{{ inventory_hostname }}"
+
+# Only used the first time a node's Rex signs in; Rex keeps the login after
+# that. The same vault key that joins the nodes, so it has to be reusable and
+# untagged. (Rex lets in the tailnet user who owns the device, and a tagged
+# device has no owner.)
+rex_tailscale_authkey: "{{ tailscale_authkey }}"
