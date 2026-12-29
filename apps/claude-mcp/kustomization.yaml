@@ -25,4 +25,4 @@ images:
   - name: ghcr.io/containers/kubernetes-mcp-server
     newTag: v0.1.0
   - name: docker.io/grafana/mcp-grafana
-    newTag: 2.7.0
+    newTag: 2.10.0
