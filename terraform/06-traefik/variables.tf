@@ -16,7 +16,7 @@ variable "chart_version" {
   description = "Traefik Helm chart version."
   type        = string
   # renovate: datasource=helm depName=traefik registryUrl=https://traefik.github.io/charts
-  default     = "43.3.0"
+  default     = "43.3.1"
 }
 
 variable "namespace" {

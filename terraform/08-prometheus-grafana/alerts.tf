@@ -18,6 +18,12 @@ route = {
               group_wait      = "0s"
               group_interval  = "1m"
               repeat_interval = "2m"
+            },
+            {
+              # Not urgent, so not twice a day.
+              matchers        = ["alertname = \"NodeRebootRequired\""]
+              receiver        = "discord"
+              repeat_interval = "72h"
             }
           ]
         }
@@ -71,23 +77,32 @@ route = {
             name = "homelab.longhorn"
             rules = [
               {
-                alert  = "LonghornVolumeActualSpaceUsedWarning"
-                expr   = "(longhorn_volume_actual_size_bytes / longhorn_volume_capacity_bytes) > 0.80"
+                # How full the filesystem is, from the kubelet. Longhorn's own
+                # longhorn_volume_actual_size_bytes answers a different
+                # question: disk space taken on the node, which counts deleted
+                # files until a trim, plus snapshots. On Dec 28 2026 it put
+                # Pi-hole's volume at 87% (really 39%) and Prometheus's at
+                # 153% (really 12%).
+                alert  = "VolumeOver80PercentFull"
+                expr   = "kubelet_volume_stats_used_bytes{job=\"kubelet\"} / kubelet_volume_stats_capacity_bytes{job=\"kubelet\"} > 0.80"
                 for    = "5m"
                 labels = { severity = "warning" }
                 annotations = {
-                  summary     = "Longhorn volume {{ $labels.volume }} is over 80% full"
-                  description = "Volume {{ $labels.volume }} on node {{ $labels.node }} is {{ $value | humanizePercentage }} full."
+                  summary     = "Volume {{ $labels.persistentvolumeclaim }} is over 80% full"
+                  description = "Volume {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }} is {{ $value | humanizePercentage }} full."
                 }
               },
               {
+                # One series per state, with the value 1 on the current one.
+                # (Older Longhorn versions had a single series where 2 meant
+                # degraded.)
                 alert  = "LonghornVolumeDegraded"
-                expr   = "longhorn_volume_robustness == 2"
+                expr   = "longhorn_volume_robustness{state=\"degraded\"} == 1"
                 for    = "5m"
                 labels = { severity = "warning" }
                 annotations = {
-                  summary     = "Longhorn volume {{ $labels.volume }} is degraded"
-                  description = "Volume {{ $labels.volume }} has fewer replicas than configured. Data is at risk."
+                  summary     = "Longhorn volume {{ $labels.pvc }} is degraded"
+                  description = "Volume {{ $labels.pvc }} in namespace {{ $labels.pvc_namespace }} ({{ $labels.volume }}) has fewer replicas than configured. Data is at risk."
                 }
               }
             ]
@@ -112,8 +127,9 @@ route = {
             rules = [
               {
                 # etcd commit latency spiking is the early warning sign from the Feb 2026 cascade.
-                # Default kube-prometheus-stack rules fire at higher thresholds — this one is tuned
-                # for the homelab where any sustained latency spike is worth investigating.
+                # The chart has a rule with the same threshold, turned off in values.tf
+                # (defaultRules.disabled) so this one doesn't arrive twice.
+                # No data until etcd_metrics_targets is set (variables.tf).
                 alert  = "EtcdHighCommitDurations"
                 expr   = "histogram_quantile(0.99, rate(etcd_disk_backend_commit_duration_seconds_bucket[5m])) > 0.25"
                 for    = "10m"

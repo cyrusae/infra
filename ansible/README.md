@@ -88,12 +88,40 @@ scripts/drift-check.py site.yml site-k3s.yml --limit babbage
 
 The lists are in `roles/common/tasks/main.yml`. In short:
 
-- **apt:** zsh and its add-ons, fzf, git, curl, wget, chrony, mosh, ripgrep, fd, bat, btop, ncdu, glances, jq, tmux, neovim, stow, build tools, unattended-upgrades (security patches between runs), and what Longhorn needs (open-iscsi, nfs-common). It also upgrades every installed package, unless `common_apt_upgrade` is false.
+- **apt:** zsh and its add-ons, fzf, git, curl, wget, chrony, mosh, ripgrep, fd, bat, btop, ncdu, glances, jq, tmux, neovim, stow, build tools, unattended-upgrades (see [below](#updates-between-runs)), and what Longhorn needs (open-iscsi, nfs-common). It also upgrades every installed package, unless `common_apt_upgrade` is false.
 - **NVIDIA:** the container toolkit on every node; the driver on desktops (`roles/desktop`).
 - **GitHub releases:** yq, lazygit, tealdeer (tldr)
 - **cargo (via rustup):** eza, zoxide, lf, zellij, yame
 - **install scripts:** starship, uv
 - **dotfiles:** clones the repo and runs stow for each name in `stow_packages`
+
+## Updates between runs
+
+Each node patches itself once a day, so the ordinary part of an apt list never needs you:
+
+| What | Who installs it | Set in |
+| --- | --- | --- |
+| Ubuntu's security and ordinary fixes, kernels included | the node, daily | `roles/common/tasks/auto_updates.yml` |
+| Tailscale | the node, daily | `roles/tailscale` |
+| Postgres minor versions (Babbage) | the node, daily | `roles/postgres_state` |
+| NVIDIA driver and container toolkit | you, with `site.yml` | `roles/desktop` blocks the driver from the daily run |
+| k3s, a new Ubuntu release, a Postgres major | you, on purpose | `ops-k3s-upgrade.yml`; the others by hand |
+
+- **Restarts:** after a library update, Ubuntu restarts the services that use it, for a few seconds each. k3s is excluded, because a restart on Babbage takes the Kubernetes API down.
+- **Reboots:** the daily run never reboots a node, so a new kernel waits for one (`ops-reboot.yml`). After 3 days of waiting, the `NodeRebootRequired` alert says so in Discord (`terraform/08-prometheus-grafana`).
+
+Just this part, on every node:
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags auto_updates --ask-vault-pass
+```
+
+What a node would install tonight, and what it did last time:
+
+```bash
+sudo unattended-upgrade --dry-run --debug
+less /var/log/unattended-upgrades/unattended-upgrades.log
+```
 
 ## Storage drives
 

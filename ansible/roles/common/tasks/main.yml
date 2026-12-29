@@ -86,9 +86,6 @@
       # Remote access
       - mosh
 
-      # Security patches between Ansible runs (security pocket only by default)
-      - unattended-upgrades
-
       # Modern CLI replacements
       - ripgrep          # rg -- fast grep
       - fd-find          # fdfind -- fast find (binary is 'fdfind' on Ubuntu; the dotfiles' .zshrc detects it)
@@ -113,6 +110,12 @@
       - nfs-common      # NFS client -- Longhorn uses this for RWX volumes
     state: present
   become: true
+
+# Updates that install themselves between runs, and the metric that says a
+# node is waiting for a reboot.
+- name: Set up automatic updates
+  ansible.builtin.import_tasks: auto_updates.yml
+  tags: auto_updates
 
 # The neovim "stable" PPA stopped publishing for current Ubuntu releases, and
 # 26.04 ships neovim 0.11 in universe, so install Ubuntu's own package.

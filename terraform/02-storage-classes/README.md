@@ -21,10 +21,10 @@ Defines the four Longhorn storage tiers for the dawnfire.casa cluster.
 - Prometheus's volume was cut to one copy by hand while Babbage was alone (checked Dec 28, 2026), and other older ones may have been too. They won't gain a second copy by themselves: raise each one's replica count in the Longhorn UI after Turing joins.
 - `longhorn-critical` volumes can't get their third copy with two storage nodes. Set `replicas_critical` to 2, or add a third storage node, before relying on it.
 
-**`longhorn-bulk` is meant to be the cluster default**, so that a PVC that names no class gets it. Two things to know:
+**`longhorn-bulk` is the cluster default**, so a PVC that names no class gets it. When more than one class is marked default, Kubernetes uses the newest one. Two others have carried that mark:
 
-- **Apply it in the order in `infrastructure/local-path/README.md`.** k3s's own `local-path` is also marked default until it's removed, and a Flux-run copy that isn't the default replaces it.
-- **The Longhorn chart marks its own `longhorn` class (3 replicas) as default too.** With more than one default, Kubernetes picks the newest class, and `longhorn` is newer than `longhorn-bulk` on this cluster. So name a class in every PVC until `../01-longhorn` turns that off (chart value `persistence.defaultClass`).
+- **The Longhorn chart's own `longhorn` (3 replicas).** `../01-longhorn` turns that off (`persistence.defaultClass = false`). On the running cluster, apply this module first, then that one. The other way round, k3s's `local-path` would be the only default for a while, and a PVC with no class would land on Babbage's OS SSD.
+- **k3s's `local-path`**, until k3s's copy is replaced by the Flux one (`infrastructure/local-path/README.md`). It's older than `longhorn-bulk`, so it loses, and it doesn't matter which you do first.
 
 `kubectl get storageclass` shows which classes are marked `(default)` right now.
 

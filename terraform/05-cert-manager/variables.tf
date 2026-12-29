@@ -17,7 +17,7 @@ variable "chart_version" {
   description = "cert-manager Helm chart version."
   type        = string
   # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
-  default     = "v1.21.3"
+  default     = "v1.21.4"
 }
 
 variable "namespace" {

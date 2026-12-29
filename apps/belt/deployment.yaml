@@ -11,6 +11,10 @@ spec:
   # One. A second copy would work (each run takes a lock in the database), but
   # nothing needs it.
   replicas: 1
+  # The capture volume mounts on one pod at a time, so the old pod goes before
+  # the new one starts. belt is down for a few seconds on each deploy.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: belt
@@ -30,6 +34,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
+        # So belt's user can write to the capture volume.
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       initContainers:
@@ -74,6 +80,14 @@ spec:
             # so a request that reached the pod some other way gets nothing.
             - name: BELT_PANEL
               value: "on"
+            # Log probabilities and token ids. A lot whose plan keeps them "in
+            # files" writes here (captures.yaml). The second value is the size
+            # of the database's volume in bytes, so belt can refuse a plan whose
+            # captures would not fit; keep it in step with database.yaml.
+            - name: BELT_CAPTURE_DIR
+              value: /captures
+            - name: BELT_DB_VOLUME_BYTES
+              value: "53687091200"
             - name: BELT_PANEL_HOST
               value: belt.dawnfire.casa
             # From outside, the page's login is Cloudflare Access, checked by belt
@@ -125,6 +139,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: captures
+              mountPath: /captures
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: captures
+          persistentVolumeClaim:
+            claimName: belt-captures
