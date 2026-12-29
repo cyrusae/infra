@@ -1,0 +1,26 @@
+---
+# Dot reports failed turns herself, over Discord. This covers the case where she
+# can't: a pod that should be running and isn't.
+# The release label is what kube-prometheus-stack's ruleSelector matches.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dot
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.dot
+      rules:
+        - alert: DotNotRunning
+          expr: >-
+            kube_deployment_spec_replicas{namespace="dot"}
+            > kube_deployment_status_replicas_available{namespace="dot"}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.deployment }} has been down for 15 minutes"
+            description: >-
+              Dot can't answer messages or run her schedule until it's back.
+              Start with `kubectl -n dot describe pod`.

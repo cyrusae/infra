@@ -1,0 +1,33 @@
+---
+# Dot's memory: a git checkout (blocks, vault, schedule) plus logs, which git
+# ignores. The checkout is pushed to GitHub every ten minutes. THE LOGS HAVE NO
+# OTHER COPY: README.md, "Backups".
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-state
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 10Gi
+---
+# The workbench's home folder: Claude Code's transcripts and whatever Dot is
+# tinkering with. Losing it costs her open conversations, not her memory.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-workbench
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 10Gi

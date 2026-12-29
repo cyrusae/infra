@@ -1,0 +1,145 @@
+# dot
+
+Dot, a personal agent who lives on Discord. Source: the `dot` repo, under `poc/`.
+
+She runs Claude Code with permission checks off and reads what strangers write, so
+she's split in two. A hostile page that takes over her shell should find nothing
+worth having there.
+
+| Pod | Has | Can reach |
+|---|---|---|
+| `dot-gateway` | Discord, Bluesky and GitHub credentials; her memory; her tools | DNS, web ports on the public internet, rtfc, the workbench |
+| `dot-workbench` | her shell, Python, Claude Code and its login | the gateway's tools and web proxy, nothing else, not even DNS |
+
+The proxy lets the workbench open the sites in `web.allowed_sites` (`config.yaml` in
+the dot repo) and sites approved through rtfc.
+
+**What this doesn't stop:** her shell can read the Claude login, since Claude Code
+needs it there. And she can post in public, so a page could still try to talk her
+into saying something.
+
+## Pieces
+
+| Piece | Why |
+|---|---|
+| Two Deployments, 1 replica each, `Recreate` | a second gateway would answer everything twice |
+| `dot-state` PVC | a checkout of the dot repo, plus logs. Memory is pushed to GitHub every ten minutes |
+| `dot-workbench` PVC | her home folder and Claude Code's transcripts |
+| NetworkPolicies | the wall between the two pods, and around both |
+| Reloader annotation | secrets are read at startup |
+| `PrometheusRule` | a pod that should be up and isn't. Failed turns she reports herself, on Discord |
+
+| Secret | Keys | Read by |
+|---|---|---|
+| `dot-gateway` | `DISCORD_TOKEN`, `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `GEMINI_API_KEY`, `RTFC_TOKEN`, `RTFC_TAP_TOKEN` | gateway |
+| `dot-runner` | `DOT_RUNNER_TOKEN` | both |
+| `dot-tools` | `DOT_TOOLS_TOKEN` | both |
+| `dot-claude` | `CLAUDE_CODE_OAUTH_TOKEN` | workbench |
+| `dot-git` | `key` (deploy key), `url` | gateway |
+
+## Releasing a new version
+
+From `poc/` in the dot repo, on Ariel:
+
+```sh
+TAG=$(git rev-parse --short HEAD)
+for part in gateway workbench; do
+  docker buildx build --builder babbage --platform linux/amd64 --target $part \
+    -t registry.dawnfire.casa/dot-$part:$TAG --push .
+done
+```
+
+Then set both `newTag`s in `kustomization.yaml` to `$TAG` and merge.
+
+## First start
+
+Both Deployments land with `replicas: 0`, so merging starts nothing.
+
+Before any of it, the dot repo's `main` must have the code these images are built
+from: the gateway clones `main` for her prompt and settings.
+
+1. **Build the images** (above) and set the tags.
+2. **Seal the secrets.** From the infra repo root. Nothing is printed or saved.
+
+   ```sh
+   umask 077
+   seal() { kubeseal --format yaml > apps/dot/$1.sealed.yaml; }
+
+   # A Claude login that lasts a year. It opens a browser and prints a token.
+   claude setup-token
+   read -rs T && printf '%s' "$T" | kubectl create secret generic dot-claude -n dot \
+     --from-file=CLAUDE_CODE_OAUTH_TOKEN=/dev/stdin --dry-run=client -o yaml | seal dot-claude; unset T
+
+   # Tokens the two pods use with each other.
+   kubectl create secret generic dot-runner -n dot \
+     --from-literal=DOT_RUNNER_TOKEN=$(openssl rand -hex 32) --dry-run=client -o yaml | seal dot-runner
+   kubectl create secret generic dot-tools -n dot \
+     --from-literal=DOT_TOOLS_TOKEN=$(openssl rand -hex 32) --dry-run=client -o yaml | seal dot-tools
+
+   # What's in poc/.env, plus the two rtfc tokens. Keep this shell open for step 3.
+   RTFC_TOKEN=$(openssl rand -hex 32); RTFC_TAP_TOKEN=$(openssl rand -hex 32)
+   { grep -E '^(DISCORD_TOKEN|BSKY_HANDLE|BSKY_APP_PASSWORD|GEMINI_API_KEY)=' ../dot/poc/.env | tr -d "\"'"
+     echo "RTFC_TOKEN=$RTFC_TOKEN"; echo "RTFC_TAP_TOKEN=$RTFC_TAP_TOKEN"
+   } | kubectl create secret generic dot-gateway -n dot --from-env-file=/dev/stdin --dry-run=client -o yaml | seal dot-gateway
+
+   # A key that can push to the dot repo and nothing else.
+   K=$(mktemp -d) && ssh-keygen -q -t ed25519 -N '' -C dot-homelab -f $K/key
+   gh repo deploy-key add $K/key.pub --repo <owner>/<dot repo> --title dot-homelab --allow-write
+   kubectl create secret generic dot-git -n dot --from-file=key=$K/key \
+     --from-literal=url=ssh://git@ssh.github.com:443/<owner>/<dot repo>.git \
+     --dry-run=client -o yaml | seal dot-git
+   rm -r $K
+   ```
+
+   Uncomment the five lines in `kustomization.yaml`.
+3. **Make Dot an rtfc caller:** "Adding a caller" in [`../rtfc/README.md`](../rtfc/README.md).
+   The name is `dot`, `tap_url` is `http://dot-gateway.dot.svc:8000/approvals/taps`, and
+   the tokens are the two from step 2. Its NetworkPolicy already lets this namespace in.
+4. **Merge.** Flux makes the volumes and secrets. Check: `kubectl -n dot get pvc,secret`.
+5. **Stop the copy on the Mac** if it's running, then bring its logs over. They're her
+   journal and message history, and git doesn't have them.
+
+   ```sh
+   flux suspend kustomization dot        # or Flux sets replicas back to 0 while you work
+   kubectl -n dot scale deploy/dot-gateway --replicas=1     # first start clones the repo
+   kubectl -n dot rollout status deploy/dot-gateway
+   cd ../dot/poc && COPYFILE_DISABLE=1 tar --no-mac-metadata -cf - logs \
+     | kubectl -n dot exec -i deploy/dot-gateway -c coordinator -- tar xf - -C /state/repo/poc
+   kubectl -n dot rollout restart deploy/dot-gateway
+   ```
+
+   Do this straight away: until the logs arrive, she's awake without them.
+6. **Start the workbench:** `kubectl -n dot scale deploy/dot-workbench --replicas=1`.
+   Once she answers, set `replicas: 1` for both in git, merge, and
+   `flux resume kustomization dot`.
+7. **Check the wall** before trusting it. All three should fail:
+
+   ```sh
+   W="kubectl -n dot exec deploy/dot-workbench --"
+   $W curl -sS -m 5 https://example.com                       # refused by the proxy
+   $W curl -sS -m 5 --noproxy '*' https://1.1.1.1             # no way around it
+   $W curl -sS -m 5 --noproxy '*' http://192.168.4.1          # no home network
+   ```
+
+## Backups
+
+Blocks, vault and schedule go to GitHub every ten minutes, and Dot sends a DM if that
+fails three times running. **The logs don't go anywhere.** Until that's settled, copy
+them off now and then:
+
+```sh
+kubectl -n dot exec deploy/dot-gateway -c coordinator -- tar czf - -C /state/repo/poc logs \
+  > dot-logs-$(date +%Y%m%d).tar.gz
+```
+
+## If it doesn't work
+
+| You see | It means |
+|---|---|
+| `CreateContainerConfigError` | a secret is missing: step 2 |
+| `checkout` fails with `Permission denied (publickey)` | the deploy key isn't on the repo |
+| Dot DMs that she can't log in | the Claude token ran out: reseal `dot-claude` |
+| Dot DMs "couldn't reach the workbench" | `kubectl -n dot get pods`; the workbench is down |
+| "I ran into an issue" on every message | `kubectl -n dot logs deploy/dot-gateway -c coordinator` |
+| rtfc cards say the tap wasn't delivered | the tap token differs between `dot-gateway` and `rtfc-tokens`, or a NetworkPolicy |
+| her shell can't open an approved **page** | expected: the proxy only sees sites. `fetch_url` can |
