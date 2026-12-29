@@ -27,13 +27,14 @@
       failed_when: false
       check_mode: false
 
-    # Enables rex.socket for this user. This plain install comes before the one
+    # Enables rex.socket for this user, and moves a server set up from a copy
+    # installed by hand over to the packaged one. This plain install comes before the one
     # with the Tailscale flags, because Rex ignores a key once its Tailscale is
     # already on.
     - name: Install the Rex server
       ansible.builtin.command: /usr/bin/rex server install
       changed_when: true
-      when: "'/rex' not in rex_exec_start.stdout"
+      when: "'/usr/bin/rex' not in rex_exec_start.stdout"
 
     - name: Join the tailnet and stay joined after a restart
       ansible.builtin.include_tasks:
