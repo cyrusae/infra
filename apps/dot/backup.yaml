@@ -21,6 +21,9 @@ kind: CronJob
 metadata:
   name: dot-logs-dump
 spec:
+  # Paused until the first start (README.md): there's nothing to copy, and the job
+  # would wait all night for a gateway that isn't running.
+  suspend: true
   # After belt's at 3:15, and clear of Dot's 3:00 jobs.
   schedule: "45 3 * * *"
   timeZone: America/Los_Angeles

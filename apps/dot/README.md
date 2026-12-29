@@ -57,7 +57,8 @@ website shortlist wait for the next restart.)
 
 ## First start
 
-Both Deployments land with `replicas: 0`, so merging starts nothing.
+Both Deployments land with `replicas: 0` and the nightly dump paused, so merging
+starts nothing.
 
 Before any of it, the dot repo's `main` must have the code these images are built
 from: the gateway clones `main` for her prompt and settings.
@@ -114,7 +115,8 @@ from: the gateway clones `main` for her prompt and settings.
 
    Do this straight away: until the logs arrive, she's awake without them.
 6. **Start the workbench:** `kubectl -n dot scale deploy/dot-workbench --replicas=1`.
-   Once she answers, set `replicas: 1` for both in git, merge, and
+   Once she answers, set `replicas: 1` for both in git and
+   `suspend: false` in `backup.yaml`, merge, and
    `flux resume kustomization dot`.
 7. **Check the wall** before trusting it. All three should fail:
 
