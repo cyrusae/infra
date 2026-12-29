@@ -123,6 +123,31 @@ sudo unattended-upgrade --dry-run --debug
 less /var/log/unattended-upgrades/unattended-upgrades.log
 ```
 
+## When Tailscale gets stuck
+
+Tailscale can stay offline after the internet comes back, with its service still running, so systemd sees nothing wrong. `roles/tailscale` installs a check that runs every minute and restarts it. It waits until all of these hold:
+
+- Tailscale has been offline for 3 checks in a row.
+- Tailscale's server answered the node at each of those checks. During an internet outage it does nothing, and afterwards Tailscale gets a few minutes to reconnect by itself.
+- The last restart was at least 15 minutes ago.
+
+A restart can't fix an expired key. For that, the `TailscaleNeedsLogin` alert goes to Discord (`terraform/08-prometheus-grafana`).
+
+What it did on a node, and what Tailscale was doing just before each restart (the last 10 are kept):
+
+```bash
+journalctl -u tailscale-watchdog
+ls /var/log/tailscale-watchdog
+```
+
+To pause it on a node until the next `site.yml` run, `sudo systemctl disable --now tailscale-watchdog.timer`.
+
+Just this role, on every node:
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags tailscale --ask-vault-pass
+```
+
 ## Storage drives
 
 `/mnt/storage` exists on every node, but only some nodes put a drive there:
