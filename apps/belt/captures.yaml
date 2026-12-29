@@ -1,0 +1,25 @@
+---
+# Where belt keeps log probabilities and token ids for lots whose plan says
+# "files": compressed files, one line per response, each recorded in belt's
+# database with its hash. They are study data and are NOT in the nightly dump.
+#
+# This volume is on the same physical disk as everything else, and nothing
+# copies it anywhere yet. Until something does, a dead disk loses these files
+# and the only way back is to pay for the runs again. README.md says what is
+# planned.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: belt-captures
+  annotations:
+    # Flux must never delete this, even if this file is removed.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # Longhorn only uses the space that is written, and can grow this later but
+  # not shrink it.
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 200Gi
