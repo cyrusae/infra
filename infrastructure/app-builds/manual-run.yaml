@@ -1,0 +1,43 @@
+# Builds one commit by hand: after a build that failed for a reason outside the
+# code, or if a push was missed. Flux doesn't apply this file. From the infra repo
+# root, with the app's repo checked out beside it:
+#
+#   APP=belt; git -C ../$APP fetch origin
+#   sed -e "s/APP/$APP/" -e "s/COMMIT/$(git -C ../$APP rev-parse origin/main)/" \
+#     infrastructure/app-builds/manual-run.yaml | kubectl create -f -
+#
+# A commit that already has an image isn't built again.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: APP-
+  namespace: app-builds
+  labels:
+    dawnfire.casa/app: APP
+spec:
+  pipelineRef:
+    name: release-image
+  params:
+    - name: app
+      value: APP
+    - name: commit
+      value: COMMIT
+  timeouts:
+    pipeline: 35m
+    tasks: 30m
+    finally: 5m
+  taskRunTemplate:
+    podTemplate:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+  taskRunSpecs:
+    - pipelineTaskName: build-image
+      serviceAccountName: image-builder
+      podTemplate:
+        automountServiceAccountToken: true

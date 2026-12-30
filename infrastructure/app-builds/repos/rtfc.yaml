@@ -1,0 +1,24 @@
+---
+# Watches rtfc's main branch. The name is also the image's name and the repo's.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: rtfc
+  namespace: flux-system
+  labels:
+    # Sends this repo's new commits to Tekton (../pipeline/flux-events.yaml).
+    dawnfire.casa/builds: "true"
+spec:
+  interval: 1m
+  url: https://github.com/cyrusae/rtfc
+  ref:
+    branch: main
+  # What changes how the app runs. A push that touches nothing here, such as
+  # one to the README, isn't built, so editing docs never restarts rtfc.
+  ignore: |
+    /*
+    !/Dockerfile
+    !/.dockerignore
+    !/pyproject.toml
+    !/uv.lock
+    !/src

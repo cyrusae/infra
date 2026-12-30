@@ -6,7 +6,9 @@ kind: Kustomization
 #   docker buildx create --name babbage --driver remote \
 #     'kube-pod://buildkitd-0?namespace=buildkit'
 # No Service: buildx reaches the pod through the Kubernetes API (kubectl exec),
-# so your kubeconfig is the only way in. Setup steps: README.md here.
+# so the only ways in are your kubeconfig and the one Role that lets Tekton's
+# build step do the same (../app-builds/pipeline/rbac.yaml). Setup steps:
+# README.md here.
 
 namespace: buildkit
 

@@ -1,0 +1,117 @@
+---
+# Clones one commit and has the BuildKit pod (infrastructure/buildkit) build and
+# push it. The work happens in that pod, under its limits and with its cache;
+# this one only sends the source over.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: build-image
+  namespace: app-builds
+spec:
+  description: Build a commit's Dockerfile on BuildKit and push the image.
+  params:
+    - name: repo
+      description: Repository URL to clone over HTTPS
+    - name: branch
+      description: Only commits on this branch are built
+      default: main
+    - name: commit
+      description: Full commit hash
+    - name: image
+      description: Repository, without a tag
+    - name: tag
+  stepTemplate:
+    env:
+      - name: HOME
+        value: /tmp
+    volumeMounts:
+      - name: source
+        mountPath: /source
+      - name: tmp
+        mountPath: /tmp
+  steps:
+    - name: clone
+      image: alpine/git:v2.56.1
+      env:
+        - name: REPO
+          value: $(params.repo)
+        - name: BRANCH
+          value: $(params.branch)
+        - name: COMMIT
+          value: $(params.commit)
+      computeResources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
+      script: |
+        #!/bin/sh
+        set -eu
+        git clone --quiet --branch "$BRANCH" --single-branch "$REPO" /source/repo
+        cd /source/repo
+        # GitHub also serves commits from forks by their hash, so check that this
+        # one was really merged.
+        if ! git merge-base --is-ancestor "$COMMIT" HEAD; then
+          echo "$COMMIT is not on $BRANCH; refusing to build it" >&2
+          exit 1
+        fi
+        git checkout --quiet "$COMMIT"
+        git log -1 --format='Building %h: %s'
+    - name: build
+      # Same version as the daemon in infrastructure/buildkit.
+      image: moby/buildkit:v0.35.2-rootless
+      env:
+        - name: REPO
+          value: $(params.repo)
+        - name: COMMIT
+          value: $(params.commit)
+        - name: IMAGE
+          value: $(params.image):$(params.tag)
+        # buildctl passes this login to the daemon for the push.
+        - name: DOCKER_CONFIG
+          value: /registry-login
+      computeResources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
+      volumeMounts:
+        - name: registry-login
+          mountPath: /registry-login
+          readOnly: true
+        - name: kubectl
+          mountPath: /kubectl
+          readOnly: true
+      script: |
+        #!/bin/sh
+        set -eu
+        # kube-pod:// runs `kubectl exec`, as this pod's service account.
+        export PATH="$PATH:/kubectl/bin"
+        buildctl --addr 'kube-pod://buildkitd-0?namespace=buildkit' build \
+          --progress plain \
+          --frontend dockerfile.v0 \
+          --local context=/source/repo \
+          --local dockerfile=/source/repo \
+          --opt platform=linux/amd64 \
+          --opt label:org.opencontainers.image.source="$REPO" \
+          --opt label:org.opencontainers.image.revision="$COMMIT" \
+          --output type=image,name="$IMAGE",push=true
+        echo "Pushed $IMAGE"
+  volumes:
+    - name: source
+      emptyDir: {}
+    - name: tmp
+      emptyDir: {}
+    - name: registry-login
+      secret:
+        secretName: registry-login
+        items:
+          - key: .dockerconfigjson
+            path: config.json
+    # The BuildKit image has no kubectl, so an image that is only kubectl is
+    # mounted as a folder.
+    - name: kubectl
+      image:
+        reference: rancher/kubectl:v1.36.2

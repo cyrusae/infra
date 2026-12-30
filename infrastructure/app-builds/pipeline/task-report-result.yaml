@@ -1,0 +1,71 @@
+---
+# Tells Alertmanager how the build went, and Alertmanager posts to Discord like
+# every other alert. A failure stays open until a later build of the same app
+# succeeds, or for a day.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: report-result
+  namespace: app-builds
+spec:
+  description: Raise an ImageBuildFailed alert, or clear the app's last one.
+  params:
+    - name: app
+    - name: commit
+    - name: run
+      description: Name of the PipelineRun
+    - name: status
+      description: The pipeline's $(tasks.status)
+  steps:
+    - name: tell-alertmanager
+      image: curlimages/curl:8.24.0
+      env:
+        - name: APP
+          value: $(params.app)
+        - name: COMMIT
+          value: $(params.commit)
+        - name: RUN
+          value: $(params.run)
+        - name: STATUS
+          value: $(params.status)
+        - name: ALERTMANAGER
+          value: http://kube-prometheus-stack-alertmanager.monitoring.svc:9093
+      computeResources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 64Mi
+      script: |
+        #!/bin/sh
+        set -eu
+        now=$(date +%s)
+        short=$(printf %.7s "$COMMIT")
+        if [ "$STATUS" = Failed ]; then
+          ends=$((now + 86400))
+          summary="$APP: the image build for $short failed"
+          detail="Nothing was deployed; the running version is untouched. Log: kubectl -n app-builds logs -l tekton.dev/pipelineRun=$RUN --all-containers --tail=50"
+        else
+          # An alert that ends now is one that's resolved. If none was open,
+          # Alertmanager posts nothing.
+          ends=$now
+          summary="$APP: images build again, as of $short"
+          detail=""
+        fi
+        utc() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+        # The labels are the alert's identity: the same for every build of an app,
+        # so that a good build clears a bad one.
+        curl -fsS --retry 3 -H 'Content-Type: application/json' "$ALERTMANAGER/api/v2/alerts" -d @- <<JSON
+        [{
+          "labels": {
+            "alertname": "ImageBuildFailed",
+            "severity": "warning",
+            "namespace": "app-builds",
+            "app": "$APP"
+          },
+          "annotations": {"summary": "$summary", "description": "$detail"},
+          "startsAt": "$(utc $((now - 1)))",
+          "endsAt": "$(utc "$ends")"
+        }]
+        JSON
+        echo "$APP: $STATUS"
