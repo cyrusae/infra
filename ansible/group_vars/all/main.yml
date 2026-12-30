@@ -50,7 +50,7 @@ etcdctl_version: "v3.6.14"   # matches the etcd bundled in k3s 1.35.11 and 1.36.
 # bump this, run k3s_cli, then `flux install --export` (or `flux bootstrap`) with
 # --components-extra=image-reflector-controller,image-automation-controller to
 # regenerate gotk-components.yaml at the same version.
-flux_version: "v2.9.3"
+flux_version: "v2.10.2"
 
 # In-cluster registry (terraform/11-registry; roles/k3s_registry).
 # Nodes resolve with 1.1.1.1, so k3s_registry adds a hosts entry pointing the
