@@ -7,4 +7,4 @@ kind: Kustomization
 resources:
   - xteiro.yaml
   # - rtfc.yaml
-  # - belt.yaml
+  - belt.yaml
