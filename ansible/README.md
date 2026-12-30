@@ -8,6 +8,7 @@ After this playbook succeeds, nodes are ready for K3s bootstrap (Layer 2).
 The tree of roles, with a line on each, is in the [root README](../README.md#ansible), so that there's only one to keep current. The order things run in is the order of plays in each file:
 
 - **`site.yml`**, on every node unless noted: `common`, `storage`, `zswap`, `network`, `display`, then `laptop` (laptops), `desktop` and `display_btop` (desktops), `babbage_quirks` (Babbage), `display_kiosk` (the `[kiosk]` group), `tailscale` (every node), `postgres_state` and `buildkit_host` (Babbage).
+- **`site.yml`**, on every node unless noted: `common`, `storage`, `network`, `display`, then `laptop` (laptops), `desktop` and `display_btop` (desktops), `babbage_quirks` (Babbage), `display_kiosk` (the `[kiosk]` group), `tailscale` and `rex` (every node), `postgres_state` and `buildkit_host` (Babbage).
 - **`site-k3s.yml`**: see [below](#site-k3syml--layer-2-k3s-bootstrap).
 
 ### The GitOps clone on control-plane servers
@@ -22,7 +23,7 @@ The tree of roles, with a line on each, is in the [root README](../README.md#ans
 
 1. Check `group_vars/all/main.yml`: GitHub username, dotfiles repo, pinned versions
 2. Check that the dotfiles repo has a stow package for each name in `stow_packages` there, including `nvim-server` (minimal config, no LazyVim)
-3. Put the secrets in `group_vars/all/vault.yml` (encrypted; `vault.yml.example` lists them). `vault_tailscale_authkey` has to be a current key
+3. Put the secrets in `group_vars/all/vault.yml` (encrypted; `vault.yml.example` lists them). `vault_tailscale_authkey` has to be a current key, reusable and untagged, because each node uses it twice: once for itself and once for its Rex server
 4. Confirm SSH access works: `ansible -i inventory/hosts.ini all -m ping`
 
 ```bash
@@ -93,6 +94,7 @@ The lists are in `roles/common/tasks/main.yml`. In short:
 - **GitHub releases:** yq, lazygit, tealdeer (tldr)
 - **cargo (via rustup):** eza, zoxide, lf, zellij, yame
 - **install scripts:** starship, uv
+- **Rex's apt repo (`roles/rex`):** Rex, the terminal server for the iPhone and Mac apps. See [below](#rex)
 - **dotfiles:** clones the repo and runs stow for each name in `stow_packages`
 
 ## Updates between runs
@@ -103,6 +105,7 @@ Each node patches itself once a day, so the ordinary part of an apt list never n
 | --- | --- | --- |
 | Ubuntu's security and ordinary fixes, kernels included | the node, daily | `roles/common/tasks/auto_updates.yml` |
 | Tailscale | the node, daily | `roles/tailscale` |
+| Rex | the node, daily; a running server keeps its version until it restarts | `roles/rex` |
 | Postgres minor versions (Babbage) | the node, daily | `roles/postgres_state` |
 | NVIDIA driver and container toolkit | you, with `site.yml` | `roles/desktop` blocks the driver from the daily run |
 | k3s, a new Ubuntu release, a Postgres major | you, on purpose | `ops-k3s-upgrade.yml`; the others by hand |
@@ -122,6 +125,26 @@ What a node would install tonight, and what it did last time:
 sudo unattended-upgrade --dry-run --debug
 less /var/log/unattended-upgrades/unattended-upgrades.log
 ```
+
+## Rex
+
+Every node runs a [Rex](https://www.superlogical.com/rex/docs/linux/installation) server as the login user, started at boot. It joins the tailnet as its own device, `rex-<node>`, so it still answers when the node's own Tailscale is stuck. SSH works too (`ssh://cyrus@<node>`), and both reach the same sessions.
+
+- **Who gets in:** over Tailscale, only the tailnet user who owns the device. Nothing listens on the LAN.
+- **Adding a node to the apps:** `https://rex-<node>.neon-cosmological.ts.net`
+- **SSH only:** set `rex_tailscale: false` in that node's `host_vars`, then run `rex server tailscale logout` on it if it had already joined.
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags rex --ask-vault-pass
+```
+
+Ansible never restarts Rex, because that ends every program running in it. A new version, or a changed start option, waits for the next reboot or for:
+
+```bash
+systemctl --user daemon-reload && systemctl --user restart rex.service
+```
+
+The comments in the packaged units explain the rest: `systemctl --user cat rex.socket rex.service`.
 
 ## Storage drives
 
@@ -241,6 +264,30 @@ ansible-playbook -i inventory/hosts.ini site.yml --tags zswap --ask-vault-pass
 - **It doesn't help pods.** Kubernetes keeps them out of swap by default. It helps the OS, k3s and etcd.
 
 Settings are in `roles/zswap/defaults/main.yml`.
+## When Tailscale gets stuck
+
+Tailscale can stay offline after the internet comes back, with its service still running, so systemd sees nothing wrong. `roles/tailscale` installs a check that runs every minute and restarts it. It waits until all of these hold:
+
+- Tailscale has been offline for 3 checks in a row.
+- Tailscale's server answered the node at each of those checks. During an internet outage it does nothing, and afterwards Tailscale gets a few minutes to reconnect by itself.
+- The last restart was at least 15 minutes ago.
+
+A restart can't fix an expired key. For that, the `TailscaleNeedsLogin` alert goes to Discord (`terraform/08-prometheus-grafana`).
+
+What it did on a node, and what Tailscale was doing just before each restart (the last 10 are kept):
+
+```bash
+journalctl -u tailscale-watchdog
+ls /var/log/tailscale-watchdog
+```
+
+To pause it on a node until the next `site.yml` run, `sudo systemctl disable --now tailscale-watchdog.timer`.
+
+Just this role, on every node:
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags tailscale --ask-vault-pass
+```
 
 ## site-k3s.yml — Layer 2 K3s Bootstrap
 

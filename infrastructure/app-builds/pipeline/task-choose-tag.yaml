@@ -1,0 +1,85 @@
+---
+# Names the image, unless this commit already has one.
+#
+# A tag is the UTC build time and the commit: 20261228-111327-91d902f. Flux
+# sorts on the time to find the newest; you read the commit. Skaffold's dev tags
+# are bare commits, so they never look like a release.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: choose-tag
+  namespace: app-builds
+spec:
+  description: Name the image for a commit, or find that it was already built.
+  params:
+    - name: image
+      description: Repository, without a tag
+    - name: commit
+      description: Full commit hash
+  results:
+    - name: tag
+      description: The new tag, or the existing one if there is nothing to build
+    - name: build
+      description: '"yes", or "no" when the registry already has this commit'
+  steps:
+    - name: look-in-registry
+      image: busybox:1.38.0
+      env:
+        - name: IMAGE
+          value: $(params.image)
+        - name: COMMIT
+          value: $(params.commit)
+        - name: DOCKER_CONFIG
+          value: /registry-login
+        # busybox has no list of trusted certificate authorities; crane's image does.
+        - name: SSL_CERT_FILE
+          value: /crane/etc/ssl/certs/ca-certificates.crt
+      computeResources:
+        requests:
+          cpu: 50m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+      volumeMounts:
+        - name: registry-login
+          mountPath: /registry-login
+          readOnly: true
+        - name: crane
+          mountPath: /crane
+          readOnly: true
+      script: |
+        #!/bin/sh
+        set -eu
+        export PATH="$PATH:/crane/ko-app"
+        short=$(printf %.7s "$COMMIT")
+        # A registry that can't be read fails the step. One that has never seen
+        # this app (NAME_UNKNOWN) just has no tags yet.
+        if ! tags=$(crane ls "$IMAGE" 2>&1); then
+          case "$tags" in
+            *NAME_UNKNOWN*) tags="" ;;
+            *) printf '%s\n' "$tags" >&2; exit 1 ;;
+          esac
+        fi
+        found=$(printf '%s\n' "$tags" | grep -E "^[0-9]{8}-[0-9]{6}-$short\$" | sort | tail -n 1 || true)
+        if [ -n "$found" ]; then
+          echo "$short is already in the registry as $found"
+          printf no > "$(results.build.path)"
+          printf %s "$found" > "$(results.tag.path)"
+        else
+          tag="$(date -u +%Y%m%d-%H%M%S)-$short"
+          echo "Will build $IMAGE:$tag"
+          printf yes > "$(results.build.path)"
+          printf %s "$tag" > "$(results.tag.path)"
+        fi
+  volumes:
+    - name: registry-login
+      secret:
+        secretName: registry-login
+        items:
+          - key: .dockerconfigjson
+            path: config.json
+    # crane reads registries. Its image has no shell, so it is mounted as a folder
+    # in one that does.
+    - name: crane
+      image:
+        reference: gcr.io/go-containerregistry/crane:v0.22.1

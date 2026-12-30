@@ -2,7 +2,8 @@
 
 A rootless BuildKit daemon on Babbage, for building container images natively
 on amd64 from anywhere your kubeconfig works (Ariel included). Images go to the
-in-cluster registry at `registry.dawnfire.casa`.
+in-cluster registry at `registry.dawnfire.casa`. Apps that build on every push
+use this same pod, through Tekton (`infrastructure/app-builds`).
 
 ## Pieces
 

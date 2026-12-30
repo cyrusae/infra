@@ -130,12 +130,29 @@
 # After a node starts advertising, approve its routes in the Tailscale admin console:
 #   https://login.tailscale.com/admin/machines
 #   Machines -> ... -> Edit route settings
+#
+# Also restarts Tailscale by itself when it's stuck offline (watchdog.yml).
+# Just this play:
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags tailscale --ask-vault-pass
 # -------------------------------------------------------
 - name: Tailscale
   hosts: homelab_nodes
+  tags: tailscale
 
   roles:
     - tailscale
+
+# -------------------------------------------------------
+# All nodes: Rex, the terminal server the iPhone and Mac apps connect to.
+# Each node's Rex joins the tailnet as its own device, rex-<node>. Just this play:
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags rex --ask-vault-pass
+# -------------------------------------------------------
+- name: Rex
+  hosts: homelab_nodes
+  tags: rex
+
+  roles:
+    - rex
 
 # -------------------------------------------------------
 # Babbage only: PostgreSQL for Terraform remote state

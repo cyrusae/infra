@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# One line per app that builds itself. Uncomment a line to switch an app on,
+# comment it out to switch it off. First check that the commit production runs is
+# on the app's main branch (../README.md).
+resources:
+  - xteiro.yaml
+  # - rtfc.yaml
+  # - belt.yaml

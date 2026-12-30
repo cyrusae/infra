@@ -1,0 +1,94 @@
+---
+# Where Flux says "this repo has a new commit" (flux-events.yaml), and what
+# happens then: one PipelineRun. Tekton makes the pod and the Service,
+# el-app-builds.
+apiVersion: triggers.tekton.dev/v1beta1
+kind: EventListener
+metadata:
+  name: app-builds
+  namespace: app-builds
+spec:
+  serviceAccountName: listener
+  triggers:
+    - name: new-commit
+      interceptors:
+        - ref:
+            name: cel
+          params:
+            # Flux also reports when it recovers from an error. That isn't a push.
+            - name: filter
+              value: body.involvedObject.kind == 'GitRepository' && body.reason == 'NewArtifact'
+            # Flux writes a revision as main@sha1:<commit>.
+            - name: overlays
+              value:
+                - key: commit
+                  expression: body.metadata.revision.split(':')[1]
+      bindings:
+        # The GitRepository is named after the app (../repos).
+        - name: app
+          value: $(body.involvedObject.name)
+        - name: commit
+          value: $(extensions.commit)
+      template:
+        ref: release-image
+  resources:
+    kubernetesResource:
+      serviceType: ClusterIP
+      spec:
+        template:
+          spec:
+            containers:
+              - resources:
+                  requests:
+                    cpu: 10m
+                    memory: 32Mi
+                  limits:
+                    memory: 128Mi
+---
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerTemplate
+metadata:
+  name: release-image
+  namespace: app-builds
+spec:
+  params:
+    - name: app
+    - name: commit
+  resourcetemplates:
+    # manual-run.yaml is the same run, for starting by hand. Change both.
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      metadata:
+        generateName: $(tt.params.app)-
+        namespace: app-builds
+        labels:
+          dawnfire.casa/app: $(tt.params.app)
+      spec:
+        pipelineRef:
+          name: release-image
+        params:
+          - name: app
+            value: $(tt.params.app)
+          - name: commit
+            value: $(tt.params.commit)
+        # Tasks stop first, so there is always time left to report a failure.
+        timeouts:
+          pipeline: 35m
+          tasks: 30m
+          finally: 5m
+        taskRunTemplate:
+          podTemplate:
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              fsGroup: 1000
+              seccompProfile:
+                type: RuntimeDefault
+        # Only the build may talk to the cluster, and only to reach BuildKit.
+        taskRunSpecs:
+          - pipelineTaskName: build-image
+            serviceAccountName: image-builder
+            podTemplate:
+              automountServiceAccountToken: true

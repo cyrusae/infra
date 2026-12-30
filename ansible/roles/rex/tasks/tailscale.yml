@@ -1,0 +1,65 @@
+---
+# roles/rex/tasks/tailscale.yml
+# Signs the node's Rex in to the tailnet as rex_tailscale_hostname.
+# Included from server.yml, which sets XDG_RUNTIME_DIR.
+
+- name: Check whether Rex is signed in to the tailnet
+  ansible.builtin.command: /usr/bin/rex server status --json
+  register: rex_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# "disabled" is Tailscale switched off; "needs_login" is on, but never signed in.
+- name: Work out whether Rex needs to sign in
+  ansible.builtin.set_fact:
+    rex_tailscale_state: >-
+      {{ ((rex_status.stdout | default('{}', true) | from_json).tailscale
+          | default({}, true)).state | default('disabled', true) }}
+
+# Rex ignores a key while its Tailscale is on, so a device that's waiting for
+# someone to click a sign-in link has to be switched off first.
+- name: Switch off Rex's unfinished sign-in
+  ansible.builtin.command: /usr/bin/rex server tailscale off
+  changed_when: true
+  when: rex_tailscale_state == 'needs_login'
+
+# Joins without restarting the server, so open sessions carry on. The key goes
+# in on stdin and never touches the node's disk; no_log keeps it off the screen.
+- name: Sign Rex in to the tailnet
+  ansible.builtin.command:
+    cmd: "/usr/bin/rex server tailscale on --hostname {{ rex_tailscale_hostname }} --auth-key-file - --json"
+    stdin: "{{ rex_tailscale_authkey }}"
+  changed_when: true
+  failed_when: false
+  no_log: true
+  when: rex_tailscale_state in ['disabled', 'needs_login']
+  register: rex_tailscale_on
+
+- name: Wait for Rex to finish signing in
+  ansible.builtin.command: /usr/bin/rex server status --json
+  register: rex_signed_in
+  changed_when: false
+  failed_when: false
+  retries: 6
+  delay: 5
+  until: >-
+    (((rex_signed_in.stdout | default('{}', true) | from_json).tailscale | default({}, true)).state
+    | default('disabled', true)) not in ['disabled', 'needs_login', 'starting']
+  when: rex_tailscale_on is not skipped
+
+# A warning, not a failure: Rex still works over SSH, and a missing terminal
+# shouldn't stop the rest of site.yml on this node.
+- name: Say what to do when Rex can't sign in
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: Rex on {{ inventory_hostname }} hasn't joined the tailnet as
+      {{ rex_tailscale_hostname }}. The usual cause is the key in vault.yml
+      (vault_tailscale_authkey): expired, or single-use and already used. Either
+      run `rex server status` on the node and open the sign-in link it prints, or
+      put a new reusable key in vault.yml and rerun with --tags rex.
+  when:
+    - rex_tailscale_on is not skipped
+    - >-
+      (((rex_signed_in.stdout | default('{}', true) | from_json).tailscale | default({}, true)).state
+      | default('disabled', true)) in ['disabled', 'needs_login', 'starting']
