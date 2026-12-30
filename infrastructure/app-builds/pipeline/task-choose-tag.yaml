@@ -31,6 +31,10 @@ spec:
           value: $(params.commit)
         - name: DOCKER_CONFIG
           value: /registry-login
+        # busybox has no list of trusted certificate authorities, so crane
+        # can't verify the registry. Borrow the list in crane's own image.
+        - name: SSL_CERT_FILE
+          value: /crane/etc/ssl/certs/ca-certificates.crt
       computeResources:
         requests:
           cpu: 50m
