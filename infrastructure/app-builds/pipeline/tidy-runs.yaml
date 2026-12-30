@@ -1,0 +1,68 @@
+---
+# Tekton keeps every finished run, with its pods, until someone deletes it. This
+# leaves the newest ten of each app. Older logs are still in Loki.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tidy-runs
+  namespace: app-builds
+spec:
+  schedule: "40 4 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: tidy-runs
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: tidy
+              image: busybox:1.38.0
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: KEEP
+                  value: "10"
+              command: ["sh", "-euc"]
+              args:
+                - |
+                  export PATH="$PATH:/kubectl/bin"
+                  runs=$(kubectl get pipelineruns -l dawnfire.casa/app --sort-by=.metadata.creationTimestamp \
+                    -o jsonpath='{range .items[*]}{.metadata.labels.dawnfire\.casa/app} {.metadata.name}{"\n"}{end}')
+                  # Newest first, then everything after the first $KEEP of each app.
+                  old=$(printf '%s\n' "$runs" | awk 'NF {l[NR]=$0} END {for (i=NR; i>0; i--) if (l[i]) print l[i]}' \
+                    | awk -v keep="$KEEP" '++n[$1] > keep {print $2}')
+                  [ -n "$old" ] || { echo "nothing to delete"; exit 0; }
+                  kubectl delete pipelinerun $old
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: kubectl
+                  mountPath: /kubectl
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: kubectl
+              image:
+                reference: rancher/kubectl:v1.36.2
+            - name: tmp
+              emptyDir: {}

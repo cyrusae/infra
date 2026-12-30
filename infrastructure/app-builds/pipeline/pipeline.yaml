@@ -1,0 +1,57 @@
+---
+# One commit in, one image in the registry out. It deploys nothing: Flux does
+# that when it sees the new tag.
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: release-image
+  namespace: app-builds
+spec:
+  description: Build an app's image from a commit on main.
+  params:
+    - name: app
+      description: Name of the app, its GitHub repo and its image
+    - name: commit
+      description: Full commit hash
+    - name: repo
+      default: https://github.com/cyrusae/$(params.app)
+    - name: image
+      default: registry.dawnfire.casa/$(params.app)
+  tasks:
+    - name: choose-tag
+      taskRef:
+        name: choose-tag
+      params:
+        - name: image
+          value: $(params.image)
+        - name: commit
+          value: $(params.commit)
+    - name: build-image
+      when:
+        - input: $(tasks.choose-tag.results.build)
+          operator: in
+          values: ["yes"]
+      taskRef:
+        name: build-image
+      params:
+        - name: repo
+          value: $(params.repo)
+        - name: commit
+          value: $(params.commit)
+        - name: image
+          value: $(params.image)
+        - name: tag
+          value: $(tasks.choose-tag.results.tag)
+  finally:
+    - name: report-result
+      taskRef:
+        name: report-result
+      params:
+        - name: app
+          value: $(params.app)
+        - name: commit
+          value: $(params.commit)
+        - name: run
+          value: $(context.pipelineRun.name)
+        - name: status
+          value: $(tasks.status)

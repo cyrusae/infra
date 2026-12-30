@@ -1,0 +1,43 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: app-builds
+  namespace: flux-system
+spec:
+  dependsOn:
+    # The Task and Pipeline types don't exist until Tekton is installed.
+    - name: tekton
+    # The build step is given access to its pod.
+    - name: buildkit
+  interval: 10m
+  retryInterval: 1m
+  path: ./infrastructure/app-builds/pipeline
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # On: everything here comes from git, and nothing holds data.
+  prune: true
+  wait: true
+  timeout: 5m
+---
+# Which apps build. Separate so that the listener is up before a repo is first
+# read: that first read is what builds the image an app starts from.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: app-builds-repos
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: app-builds
+  interval: 10m
+  retryInterval: 1m
+  path: ./infrastructure/app-builds/repos
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # On, so that commenting an app out of the list stops its builds.
+  prune: true
+  wait: true
+  timeout: 2m

@@ -162,6 +162,18 @@ node_reboot_required
 
 ---
 
+## Tailscale login alert
+
+`TailscaleNeedsLogin` fires when a node has been logged out of Tailscale for 10 minutes, usually because its key expired. The rule is in `node-tailscale.tf`. The alert says how to log in again without losing the node's exit node and routes.
+
+The number comes from the check that also restarts Tailscale when it's stuck (see "When Tailscale gets stuck" in `ansible/README.md`), and reaches Prometheus through the same folder as the reboot alert. So the same order applies: `site.yml` on every node first. To check it, every node should show 0:
+
+```promql
+node_tailscale_needs_login
+```
+
+---
+
 ## Variables
 
 | Variable | Default | Description |

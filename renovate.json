@@ -38,10 +38,32 @@
   },
   "kubernetes": {
     "managerFilePatterns": [
-      "/(^|/)apps/.+\\.ya?ml$/"
+      "/(^|/)apps/.+\\.ya?ml$/",
+      "/(^|/)infrastructure/app-builds/.+\\.ya?ml$/"
     ]
   },
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tekton release versions in infrastructure/tekton/update.sh, marked with a '# renovate:' comment on the line above.",
+      "managerFilePatterns": [
+        "/(^|/)infrastructure/tekton/update\\.sh$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\w+=\"(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Images that Tekton Tasks mount as folders (volumes: image: reference:). The kubernetes manager finds these only in Kubernetes' own kinds.",
+      "managerFilePatterns": [
+        "/(^|/)infrastructure/app-builds/.+/task-.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "\\n\\s*reference:\\s*(?<depName>[^\\s:@]+):(?<currentValue>[^\\s@]+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
     {
       "customType": "regex",
       "description": "Terraform values marked with a '# renovate:' comment on the line above (helm_release chart versions live in variables.tf defaults, which the terraform manager can't follow).",
@@ -110,7 +132,10 @@
         "!etcd-io/etcd",
         "!fluxcd/flux2",
         "!sealed-secrets",
-        "!bitnami-labs/sealed-secrets"
+        "!bitnami-labs/sealed-secrets",
+        "!tektoncd/pipeline",
+        "!tektoncd/triggers",
+        "!moby/buildkit"
       ],
       "groupName": "patch updates"
     },
@@ -212,6 +237,35 @@
       "prBodyNotes": [
         "Pre-1.0, so a minor can break things. Make a backup in Tesserae (Settings > System > Backups) before merging."
       ]
+    },
+    {
+      "description": "Renovate changes only the version in update.sh; the script fetches the release files.",
+      "matchPackageNames": [
+        "tektoncd/pipeline",
+        "tektoncd/triggers"
+      ],
+      "groupName": "tekton",
+      "prBodyNotes": [
+        "⚠️ **Not complete as opened.** On this branch, run `infrastructure/tekton/update.sh` and commit the files it changes. Merged without that, nothing on the cluster changes."
+      ]
+    },
+    {
+      "description": "Only every third or so Tekton Pipelines minor is long-term support. The rest are listed on the dashboard; a PR opens only if ticked there.",
+      "matchPackageNames": [
+        "tektoncd/pipeline"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The BuildKit pod and the build step that talks to it stay on one version.",
+      "matchPackageNames": [
+        "moby/buildkit"
+      ],
+      "groupName": "buildkit"
     },
     {
       "description": "A Cluster and its dump CronJob must run the same Postgres, so they move in one PR.",

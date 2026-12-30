@@ -14,6 +14,13 @@ spec:
   # The capture volume mounts on one pod at a time, so the old pod goes before
   # the new one starts. belt is down for a few seconds on each deploy.
   strategy:
+    # Changing a live Deployment from the default strategy to this one cannot be done
+    # by applying this file: the rolling-update settings Kubernetes filled in are not
+    # allowed beside Recreate, and an apply cannot remove them. It was done once by
+    # hand on 2026-12-29:
+    #   kubectl -n belt patch deployment belt --type=json \
+    #     -p '[{"op":"replace","path":"/spec/strategy","value":{"type":"Recreate"}}]'
+    # A Deployment created fresh from this file needs no such step.
     type: Recreate
   selector:
     matchLabels:
