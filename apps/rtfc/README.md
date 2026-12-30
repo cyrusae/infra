@@ -48,14 +48,19 @@ refuses, it logs the error and exits, so it shows as a crash loop.
 
 ## Releasing a new version
 
-From the rtfc repo, on Ariel:
+Merge to `main` in the rtfc repo. Tekton builds it and Flux deploys it a few
+minutes later (`infrastructure/app-builds`, `infrastructure/image-updates`,
+which also say how to roll back). A push that only touches docs releases nothing.
+
+The bot is away for the few seconds the pods swap. Cards already in Discord keep
+working afterwards; a button tapped in those seconds fails and has to be tapped
+again. An ask belt tries to post just then is refused, and its plan stays a
+draft. To hold releases for a while:
 
 ```sh
-TAG=$(git rev-parse --short HEAD)
-IMAGE=registry.dawnfire.casa/rtfc:$TAG ./scripts/build-image.sh
+flux suspend image update rtfc
+flux resume image update rtfc    # moves to the newest image right away
 ```
-
-Then set `newTag` in `kustomization.yaml` to `$TAG` and merge.
 
 ## Changing the config
 

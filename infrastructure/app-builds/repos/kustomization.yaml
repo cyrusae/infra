@@ -6,5 +6,5 @@ kind: Kustomization
 # on the app's main branch (../README.md).
 resources:
   - xteiro.yaml
-  # - rtfc.yaml
+  - rtfc.yaml
   - belt.yaml
