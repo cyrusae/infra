@@ -126,12 +126,24 @@ def read_image(app, tag):
                 parts["blobs", part["digest"]] = part["size"]
         if "config" in manifest:
             made.append(read("blobs", manifest["config"]["digest"]).get("created") or "")
+        for layer in manifest.get("layers", []):
+            if layer.get("mediaType") == "application/vnd.in-toto+json":
+                made.append(build_finished(read("blobs", layer["digest"])))
     return Image(app, tag, digest, made_at(tag, max(made, default="")), parts)
 
 
+def build_finished(note):
+    """When a build ended, from buildx's note on it. The image's own date isn't
+    enough: if every layer came from the cache, it's the date of the first build
+    that made them, so a new push can look like the oldest."""
+    said = note.get("predicate") or {}
+    about = (said.get("runDetails") or {}).get("metadata") or said.get("metadata") or {}
+    return about.get("finishedOn") or about.get("buildFinishedOn") or ""
+
+
 def made_at(tag, created):
-    """When an image was made: the time in Tekton's tag, or else the time the
-    builder wrote inside it. None if neither says."""
+    """When an image was made: the time in Tekton's tag, or else the latest time
+    the builder wrote in it. None if neither says."""
     release = RELEASE.match(tag)
     if release:
         return datetime.strptime(release[1], "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc)
