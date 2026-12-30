@@ -137,7 +137,7 @@ route = {
                 # etcd commit latency spiking is the early warning sign from the Feb 2026 cascade.
                 # The chart has a rule with the same threshold, turned off in values.tf
                 # (defaultRules.disabled) so this one doesn't arrive twice.
-                # No data until etcd_metrics_targets is set (variables.tf).
+                # Reads the servers listed in etcd_metrics_targets (variables.tf).
                 alert  = "EtcdHighCommitDurations"
                 expr   = "histogram_quantile(0.99, rate(etcd_disk_backend_commit_duration_seconds_bucket[5m])) > 0.25"
                 for    = "10m"

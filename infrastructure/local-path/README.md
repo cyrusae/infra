@@ -88,7 +88,7 @@ a while, and Kubernetes uses the newer class, which is `longhorn-bulk`.
    only server; running pods stay up. On restart k3s uninstalls the disabled
    addon. The playbook run also creates `/mnt/storage/local-path` and its marker
    file. The same restart turns on etcd's metrics
-   (`terraform/08-prometheus-grafana/README.md`, "Turning on etcd metrics").
+   (`terraform/08-prometheus-grafana/README.md`, "etcd metrics").
    Check:
 
    ```bash

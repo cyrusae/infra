@@ -84,14 +84,13 @@ variable "grafana_storage_size" {
 }
 
 variable "etcd_metrics_targets" {
-  # Empty until k3s on that server serves etcd metrics on its LAN address:
-  # etcd-expose-metrics in the Ansible k3s config templates, which takes effect
-  # at the next k3s restart. Set it before then and Prometheus reports etcd as
-  # down. Steps: README, "Turning on etcd metrics". For Babbage:
-  #   default = ["192.168.4.82"]
-  description = "LAN IPs of the k3s servers to scrape etcd metrics from (port 2381)."
+  # Babbage. Only list a server whose k3s has restarted with
+  # etcd-expose-metrics set (Ansible k3s config templates). Until then nothing
+  # answers on that address and Prometheus reports etcd as down. See README,
+  # "etcd metrics".
+  description = "LAN IPs of the k3s servers to scrape etcd metrics from (port 2381). Empty turns it off."
   type        = list(string)
-  default     = []
+  default     = ["192.168.4.82"]
 }
 
 # Thanos sidecar — runs alongside Prometheus from day one.

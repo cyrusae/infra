@@ -164,7 +164,7 @@ locals {
       prometheusSpec = {
         retention = var.prometheus_retention
 
-        # etcd, off until etcd_metrics_targets is set (see variables.tf).
+        # etcd, on the servers in etcd_metrics_targets (variables.tf).
         # The chart's own kubeEtcd.endpoints can't do this on a cluster that is
         # already running: Kubernetes has made an empty Endpoints object with
         # the name the chart wants, and Helm refuses to take it over. The job
