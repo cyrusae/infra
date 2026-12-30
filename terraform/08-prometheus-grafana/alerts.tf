@@ -20,6 +20,14 @@ route = {
               repeat_interval = "2m"
             },
             {
+              # Not a real alert: it's the chart's switch for muting info-level
+              # alerts (its inhibit_rules use it), and it goes off whenever one
+              # is firing or even pending. It has to reach Alertmanager to work,
+              # so drop it here rather than turning the rule off.
+              matchers = ["alertname = \"InfoInhibitor\""]
+              receiver = "null"
+            },
+            {
               # Not urgent, so not twice a day.
               matchers        = ["alertname = \"NodeRebootRequired\""]
               receiver        = "discord"
