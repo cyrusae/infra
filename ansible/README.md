@@ -7,6 +7,7 @@ After this playbook succeeds, nodes are ready for K3s bootstrap (Layer 2).
 
 The tree of roles, with a line on each, is in the [root README](../README.md#ansible), so that there's only one to keep current. The order things run in is the order of plays in each file:
 
+- **`site.yml`**, on every node unless noted: `common`, `storage`, `zswap`, `network`, `display`, then `laptop` (laptops), `desktop` and `display_btop` (desktops), `babbage_quirks` (Babbage), `display_kiosk` (the `[kiosk]` group), `tailscale` (every node), `postgres_state` and `buildkit_host` (Babbage).
 - **`site.yml`**, on every node unless noted: `common`, `storage`, `network`, `display`, then `laptop` (laptops), `desktop` and `display_btop` (desktops), `babbage_quirks` (Babbage), `display_kiosk` (the `[kiosk]` group), `tailscale` and `rex` (every node), `postgres_state` and `buildkit_host` (Babbage).
 - **`site-k3s.yml`**: see [below](#site-k3syml--layer-2-k3s-bootstrap).
 
@@ -247,6 +248,22 @@ sudo mount -a    # mounts everything in fstab -- if this errors, fix fstab befor
 
 Using UUID in fstab rather than the device name (`/dev/sdb`) is important — device names can change if drives are added or the boot order changes. UUID is stable.
 
+## Compressed swap (zswap)
+
+`roles/zswap` makes every node except Babbage compress memory it swaps out and keep it in RAM, and only use the swap file on disk once that fills up or RAM is still short. It works without a reboot, and doesn't touch GRUB.
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags zswap --ask-vault-pass
+```
+
+- **Not on Babbage:** its CPU has a faulty core, and on Ubuntu 24.04's kernel a compressed page that comes back wrong can crash the machine. Its `host_vars` has `zswap_enabled: false`, and the role keeps it off there.
+- **Is it on?** `grep . /sys/module/zswap/parameters/*` on the node shows `enabled:Y`.
+- **Is it doing anything?** `grep -i zswap /proc/meminfo`. `Zswapped` is how much memory was swapped out, and `Zswap` is the RAM it takes compressed. Both stay at 0 until the node swaps. For nodes in the cluster, Grafana has it as `node_memory_Zswap_bytes`.
+- **Turn it off:** set `zswap_enabled: false` in that node's `host_vars` and run the command above. Until the next run or reboot, `echo N | sudo tee /sys/module/zswap/parameters/enabled` does the same. Pages already compressed stay there until they're needed.
+- **It needs swap behind it.** The role doesn't create any; on a node without swap it says so and has no effect.
+- **It doesn't help pods.** Kubernetes keeps them out of swap by default. It helps the OS, k3s and etcd.
+
+Settings are in `roles/zswap/defaults/main.yml`.
 ## When Tailscale gets stuck
 
 Tailscale can stay offline after the internet comes back, with its service still running, so systemd sees nothing wrong. `roles/tailscale` installs a check that runs every minute and restarts it. It waits until all of these hold:

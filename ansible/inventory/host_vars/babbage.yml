@@ -5,6 +5,12 @@ node_ip: 192.168.4.82
 tailscale_hostname: babbage.neon-cosmological.ts.net
 tailscale_exit_node: true           # Babbage is the exit node; others are false by default
 
+# No compressed swap here (roles/zswap); every other node has it. On this
+# kernel (6.8), a page that doesn't decompress correctly is a kernel error that
+# can take the machine down, and this is the node with the faulty CPU. It also
+# hardly swaps, so there's little to gain. Try it again after a CPU swap.
+zswap_enabled: false
+
 # Network (roles/network). Babbage runs netplan + systemd-networkd on its
 # onboard NIC. No fixed MAC: the onboard NIC never moves, and its Eero
 # reservation is against the hardware MAC.

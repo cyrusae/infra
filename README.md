@@ -48,6 +48,7 @@ ansible/
     │   # ── site.yml: every node ─────────────────────────────────
     ├── common/                 # packages, command-line tools, dotfiles, time sync
     ├── storage/                # mounts data drives; only formats a blank drive you've named
+    ├── zswap/                  # compresses swapped-out memory in RAM before using the disk (off on Babbage)
     ├── network/                # stable DHCP identity, public DNS
     ├── display/                # auto-login user for the attached screen
     ├── tailscale/              # joins the tailnet; subnet routes and exit node where set
