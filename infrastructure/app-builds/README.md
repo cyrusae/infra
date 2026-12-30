@@ -39,6 +39,8 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `pipeline/rbac.yaml` | what each part may do. The build may open a connection to the BuildKit pod, and nothing else |
 | `pipeline/networkpolicy.yaml` | only Flux may call the listener |
 | `pipeline/tidy-runs.yaml` | nightly, keeps the newest ten runs of each app |
+| `pipeline/tidy-images.yaml`, `pipeline/tidy_images.py` | weekly, removes old images from the registry |
+| `test_tidy_images.py` | checks the rule for which images stay |
 | `pipeline/registry-login.sealed.yaml` | the registry login, sealed by you |
 | `manual-run.yaml` | a run to start by hand; Flux doesn't apply it |
 
@@ -90,8 +92,55 @@ git -C ../belt fetch origin && git -C ../belt merge-base --is-ancestor 8624de0 o
 
 On Dec 28 all three were.
 
+## Cleaning up old images
+
+Sundays at 4:50 AM, `tidy-images` removes old images from the registry. It keeps five per app in total, and fills the five places in this order:
+
+1. the newest image
+2. any in use: a workload on the cluster refers to it (running or scaled to zero), or this repo's YAML, Terraform or JSON names it, on `main` or as something an open pull request adds
+3. the second newest, the third newest, and so on
+
+An image in use always stays, even if that makes more than five. To keep more or fewer, change `KEEP` in `pipeline/tidy-images.yaml`.
+
+Skaffold's builds count too, so after a long evening of them the older releases may be gone. To go back to one of those, build its commit again with `manual-run.yaml`.
+
+It also clears builds whose tag was reused, which is what every save under `skaffold dev` leaves behind.
+
+If it can't read the registry, the cluster or GitHub, or an image it means to keep is already damaged, it stops with nothing removed. GitHub allows about four runs an hour, so a fifth stops with "rate limit exceeded".
+
+**It starts as a dry run**: it prints what it would remove, and removes nothing. To switch it on:
+
+1. `terraform apply` in `terraform/11-registry`. The registry is down for a few seconds.
+2. Look at what would go:
+
+   ```sh
+   kubectl -n app-builds create job --from=cronjob/tidy-images look
+   kubectl -n app-builds wait --for=condition=complete job/look --timeout=5m
+   kubectl -n app-builds logs job/look
+   kubectl -n app-builds delete job look
+   ```
+
+3. If you agree with the list, set `DRY_RUN` to `"no"` in `pipeline/tidy-images.yaml` and merge. The first cleanup is the next Sunday, or right away with the same commands.
+
+Once it's on, those commands remove images. This looks without removing:
+
+```sh
+kubectl -n app-builds create job --from=cronjob/tidy-images look --dry-run=client -o yaml \
+  | kubectl set env --local -f - DRY_RUN=yes -o yaml | kubectl create -f -
+```
+
+**Freeing the space needs a restart.** Removing a tag only hides the image. The registry's own sweep is what empties the disk, and a push that lands during it could lose layers. So `tidy-images` waits for Tekton builds to finish, then restarts the registry, which sweeps before it opens (`terraform/11-registry`). A push from Ariel in those few seconds fails and can be repeated. Afterwards it checks that every image it kept still has all its parts.
+
+**When a run fails**, Discord gets `KubeJobFailed` for `tidy-images-...`, and the log is in Grafana: `{namespace="app-builds",container="tidy"}`. `RegistryCleanupOverdue` means there hasn't been a good run in nine days. A registry volume over 80% full has its own alert, `VolumeOver80PercentFull`.
+
+To remove one tag by hand:
+
+```sh
+curl -u dawnfire -X DELETE https://registry.dawnfire.casa/v2/belt/manifests/<tag>
+```
+
 ## Costs
 
 - **Memory:** about 100 MB while idle, measured on a test cluster: Tekton's five controllers and the listener. Two more that nothing here uses are kept at zero.
-- **Registry space:** each release adds an image, and nothing deletes old ones. An unchanged layer is stored once, so a release that only changes code adds little. Check on it now and then: the volume is `registry-data`, 20Gi.
+- **Registry space:** each release adds an image, and `tidy-images` removes old ones once it's switched on (above). An unchanged layer is stored once, so a release that only changes code adds little. The volume is `registry-data`, 20Gi.
 - **Trust:** Tekton's controllers can start pods in any namespace. That's how Tekton works, but it means whoever can create a PipelineRun can run things on the cluster. Today that's you, Flux and the listener.

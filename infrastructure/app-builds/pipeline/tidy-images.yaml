@@ -1,0 +1,190 @@
+---
+# Every Sunday, removes old images from the registry and frees their space.
+# tidy_images.py says what stays; ../README.md, "Cleaning up old images", says
+# how to look first and how to switch it on.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tidy-images
+  namespace: app-builds
+spec:
+  schedule: "50 4 * * 0"
+  timeZone: America/Los_Angeles
+  # If Babbage was off at 4:50, run when it comes back, up to 12 hours late.
+  startingDeadlineSeconds: 43200
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      # A run that stopped had a reason. The next one is next week, or by hand.
+      backoffLimit: 0
+      # Longer than its two waits for builds and the registry's restart.
+      activeDeadlineSeconds: 7200
+      # Clears finished pods, a failed one included (and with it the
+      # KubeJobFailed alert), after two days.
+      ttlSecondsAfterFinished: 172800
+      template:
+        spec:
+          serviceAccountName: tidy-images
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: tidy
+              image: python:3.14.11-alpine
+              command: ["python", "-u", "/script/tidy_images.py"]
+              env:
+                # "yes" only prints what would go. "no" removes it.
+                - name: DRY_RUN
+                  value: "yes"
+                # How many images to keep per app, the ones in use included.
+                - name: KEEP
+                  value: "5"
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+                - name: registry-login
+                  mountPath: /registry-login
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: tidy-images
+            - name: registry-login
+              secret:
+                secretName: registry-login
+                items:
+                  - key: .dockerconfigjson
+                    path: config.json
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tidy-images
+  namespace: app-builds
+---
+# See which images are in use, anywhere on the cluster. No Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tidy-images
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs", "jobs"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tidy-images
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tidy-images
+subjects:
+  - kind: ServiceAccount
+    name: tidy-images
+    namespace: app-builds
+---
+# See whether a build is running.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tidy-images
+  namespace: app-builds
+rules:
+  - apiGroups: ["tekton.dev"]
+    resources: ["pipelineruns"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tidy-images
+  namespace: app-builds
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tidy-images
+subjects:
+  - kind: ServiceAccount
+    name: tidy-images
+    namespace: app-builds
+---
+# Restart the registry, and nothing else in its namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tidy-images
+  namespace: dawnfire
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["registry"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tidy-images
+  namespace: dawnfire
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tidy-images
+subjects:
+  - kind: ServiceAccount
+    name: tidy-images
+    namespace: app-builds
+---
+# A run that fails reaches Discord as KubeJobFailed, and a registry volume that
+# fills up as VolumeOver80PercentFull. This is for runs that never happen.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tidy-images
+  namespace: app-builds
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.registry
+      rules:
+        - alert: RegistryCleanupOverdue
+          # Until the first good run, count from when the CronJob was made.
+          expr: >-
+            time() - max(
+              kube_cronjob_status_last_successful_time{namespace="app-builds",cronjob="tidy-images"}
+              or kube_cronjob_created{namespace="app-builds",cronjob="tidy-images"}
+            ) > 9 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: The registry hasn't had a good cleanup in nine days
+            description: >-
+              Old images are piling up. `kubectl -n app-builds get cronjob
+              tidy-images` shows when it last ran, and Grafana has the log:
+              {namespace="app-builds",container="tidy"} from that time.
