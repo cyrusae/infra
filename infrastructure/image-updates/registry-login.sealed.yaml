@@ -1,0 +1,14 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: registry-login
+  namespace: flux-system
+spec:
+  encryptedData:
+    .dockerconfigjson: AgCo665HUdQK2Y6uT5PdlxD3KWH5AWhgBY4Y/HlADCTHBxzjltSfT+0/ZspiqlodXAkl2Jgw7vdf8blsrgmkbqZnZ9GqkCsq6pRQF+UvMKHTcFUOQJXvo+3XN72SoWI7CL7RrZTOAvvGPXzHXlSH1FOjvzY6nSo/pT2rjX77XYYAP+pY916MFaPg2wu3b1yyVLbjfuO39ZqKmXXYIzq8AHie32RbehcWDPm8Bzl803xqb0Za63M+ZNsl92IkT98BlBVnvN0Es27tGgoPusOUBlWoUnQ8SCXc3/4CIcKLus2ef8CLCRzrErF6MWh93WHIREXsTbMG1oqDgOceONkZ/4yLXy4/re3uYBg8tl8kzrwGjK8sYVK1gi3TVnAokbMveKKRDHqrho0kTd40LKbFCIcy0eoN9Y8SHSQh+xO+inzohxtESqxshLzWbki5dWj4zEKIl+LsoCK349yYldr+9XzkFtvUy9HrjEx8bbYAEgLFPWx2cM/SH0grJ7Q9BXTChALKwkXKUctkQK/sZMFQO84B6U6nCnN34+ehvrayJb5pqynF8Y5OY3/vFChP/oU9wkdGGlXZe8Loc6moy6zZhipRKFANtNsZiCT1BW4S/SafxCdQ9MO31ldRUs4hNoBYc3zNmASVqMBn3CNkIcdauQBwuMYXPAJleoSceh/KWPhaCKtDnIXRuFBZhMngUyOu+l+PgVpFCKGtqB7Fn4xEPH8aZddypZpiKfYmj2ZPtZrH+iI/L4XMkehK4M+o3yeJGrFthuSafPO+Mu5iBMsD+B/dD6YamG6/bDfg5t+Ji62HOSOh6qFx8OC4zfx4iFVyGdjM9ebwnWyYF6pEIom4C0VUIlOTugyRD7lSpo0wkH09VWTXsKP2SkodotfYVMzQUhhJb4Rff1K2npgaZV9AiChKM3XJqA==
+  template:
+    metadata:
+      name: registry-login
+      namespace: flux-system
+    type: kubernetes.io/dockerconfigjson
