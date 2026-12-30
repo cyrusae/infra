@@ -18,10 +18,43 @@ resource "kubernetes_namespace_v1" "dawnfire" {
 
 # htpasswd file for basic auth (dawnfire/registry-htpasswd, key htpasswd),
 # made with `htpasswd -nbB <user> '<password>'`; bcrypt is the only hash
-# registry:2 accepts. It's a SealedSecret owned by Flux
+# the registry accepts. It's a SealedSecret owned by Flux
 # (infrastructure/adopted-secrets/), adopted from this module on Dec 15 2026.
 locals {
   htpasswd_secret_name = "registry-htpasswd"
+
+  # Frees the space of images that were removed (infrastructure/app-builds,
+  # tidy-images). It runs before the registry opens, because a push that lands
+  # during the sweep could lose layers.
+  #
+  # It sweeps only when tidy-images has asked, by writing the time into the pod
+  # template's dawnfire.casa/clean-up annotation, and once per ask. Any other
+  # restart goes straight through. It never fails: a registry with too much in
+  # it is better than none. What happened goes in the termination message, which
+  # tidy-images reads.
+  clean_up_script = <<-EOT
+    done=/var/lib/registry/last-clean-up
+    say() { echo "$1" | tee /dev/termination-log; }
+    size() { du -sm /var/lib/registry | cut -f1; }
+
+    if [ -z "$ASKED" ] || [ "$ASKED" = "$(cat $done 2>/dev/null)" ]; then
+      say "no sweep asked for"
+      exit 0
+    fi
+    # Written first, so that a sweep that goes wrong isn't repeated at every start.
+    echo "$ASKED" > $done || { say "failed: can't write to the volume"; exit 0; }
+
+    before=$(size)
+    if timeout 600 registry garbage-collect --delete-untagged \
+      /etc/distribution/config.yml > /tmp/sweep.log 2>&1; then
+      grep eligible /tmp/sweep.log
+      say "swept: $before MB before, $(size) MB after"
+    else
+      tail -n 20 /tmp/sweep.log
+      say "failed: $(tail -n 1 /tmp/sweep.log)"
+    fi
+    exit 0
+  EOT
 }
 
 resource "kubernetes_persistent_volume_claim_v1" "registry_data" {
@@ -49,7 +82,7 @@ resource "kubernetes_deployment_v1" "registry" {
     labels = {
       app = "registry"
     }
-    # registry:2 reads htpasswd only at startup. Reloader restarts it when the
+    # The registry reads htpasswd only at startup. Reloader restarts it when the
     # Secret changes (this replaced a checksum/htpasswd pod-template annotation
     # computed from the Terraform variable).
     annotations = {
@@ -59,6 +92,11 @@ resource "kubernetes_deployment_v1" "registry" {
 
   spec {
     replicas = 1
+
+    # The old pod has to be gone before the new one sweeps.
+    strategy {
+      type = "Recreate"
+    }
 
     selector {
       match_labels = {
@@ -74,13 +112,52 @@ resource "kubernetes_deployment_v1" "registry" {
       }
 
       spec {
-        container {
-          name  = "registry"
-          image = "registry:2"
+        init_container {
+          name = "clean-up"
+          # Version 3 on purpose, and the same as below. In 2.8.3, the sweep
+          # deletes parts of every image that buildx pushes, tagged or not.
+          image   = "registry:3.1.5"
+          command = ["sh", "-c", local.clean_up_script]
 
           env {
             name  = "REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY"
             value = "/var/lib/registry"
+          }
+
+          env {
+            name = "ASKED"
+            value_from {
+              field_ref {
+                field_path = "metadata.annotations['dawnfire.casa/clean-up']"
+              }
+            }
+          }
+
+          volume_mount {
+            name       = "registry-data"
+            mount_path = "/var/lib/registry"
+          }
+        }
+
+        container {
+          name  = "registry"
+          image = "registry:3.1.5"
+
+          env {
+            name  = "REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY"
+            value = "/var/lib/registry"
+          }
+
+          # Lets tidy-images remove tags. So can anyone else with the login.
+          env {
+            name  = "REGISTRY_STORAGE_DELETE_ENABLED"
+            value = "true"
+          }
+
+          # The image's own config says debug.
+          env {
+            name  = "REGISTRY_LOG_LEVEL"
+            value = "info"
           }
 
           env {
@@ -132,12 +209,13 @@ resource "kubernetes_deployment_v1" "registry" {
     }
   }
 
-  # Reloader (annotations strategy) restarts the pod by writing this annotation
-  # on the pod template. Without the ignore, every plan after a reload would
-  # show drift and the next apply would roll the pod again.
+  # Reloader (annotations strategy) and tidy-images restart the pod by writing
+  # these annotations on the pod template. Without the ignore, every plan after
+  # that would show drift and the next apply would roll the pod again.
   lifecycle {
     ignore_changes = [
       spec[0].template[0].metadata[0].annotations["reloader.stakater.com/last-reloaded-from"],
+      spec[0].template[0].metadata[0].annotations["dawnfire.casa/clean-up"],
     ]
   }
 }
