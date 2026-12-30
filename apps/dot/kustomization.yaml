@@ -24,7 +24,19 @@ resources:
   - ingress.yaml
   - workbench.yaml
   - search.yaml
+  - blender.yaml
   - prometheusrule.yaml
+
+# A changed file gets the ConfigMap a new name, which restarts the pod that uses it.
+configMapGenerator:
+  - name: dot-blender
+    files:
+      - blender/server.py
+      - blender/run_scene.py
+  # Dot's end of it, mounted in the workbench.
+  - name: dot-blender-client
+    files:
+      - blender/render.py
 
 labels:
   - includeSelectors: false

@@ -140,6 +140,13 @@
       "groupName": "patch updates"
     },
     {
+      "description": "Blender's Python module works with one Python version only, so the two move together, by hand.",
+      "matchFileNames": [
+        "apps/dot/blender/Dockerfile"
+      ],
+      "enabled": false
+    },
+    {
       "description": "k3s tags look like v1.36.7+k3s1.",
       "matchPackageNames": [
         "k3s-io/k3s"

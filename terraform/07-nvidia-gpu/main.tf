@@ -79,10 +79,16 @@ resource "helm_release" "nvidia_device_plugin" {
   version    = var.chart_version
   namespace  = "kube-system"
 
-  # Point the plugin at the time-slicing ConfigMap
+  # Point the plugin at the time-slicing ConfigMap, and run it with the NVIDIA
+  # runtime. k3s uses runc for pods that don't ask, and under runc the plugin finds
+  # no GPU to offer.
   set = [{
     name  = "config.name"
     value = kubernetes_config_map_v1.time_slicing.metadata[0].name
+  },
+  {
+    name  = "runtimeClassName"
+    value = kubernetes_runtime_class_v1.nvidia.metadata[0].name
   },
 
   # Tolerate the nvidia taint so GPU pods can land on Babbage.

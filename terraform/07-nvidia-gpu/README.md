@@ -25,6 +25,8 @@ sudo grep nvidia /var/lib/rancher/k3s/agent/etc/containerd/config.toml
 
 If that prints nothing, k3s hasn't found the runtime and pods with `runtimeClassName: nvidia` won't start.
 
+The device plugin asks for that runtime too (`runtimeClassName` in `main.tf`). Without it, it runs but finds no GPU to offer.
+
 ### Node label
 
 The chart schedules the device plugin only on nodes with one of these labels: `nvidia.com/gpu.present=true`, or one of two that NVIDIA's feature-discovery tools add (`feature.node.kubernetes.io/pci-10de.present=true`, `feature.node.kubernetes.io/cpu-model.vendor_id=NVIDIA`). Nothing in this repo sets any of them. To turn the GPU on, once the driver works:
