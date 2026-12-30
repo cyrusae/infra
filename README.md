@@ -137,6 +137,7 @@ infrastructure/
 ├── buildkit/                # builds container images on the cluster
 ├── cnpg/                    # CloudNativePG, the operator that runs Postgres
 ├── coredns-custom/          # extra DNS rules for pods
+├── kured/                   # reboots workers that need it after an update, one at a time
 ├── local-path/              # storage on one node's disk, for data that can be fetched again
 ├── longhorn-ui/             # Longhorn's web UI, behind the tinyauth login
 ├── reloader/                # restarts a workload when its Secret or ConfigMap changes

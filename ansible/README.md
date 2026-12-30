@@ -67,7 +67,7 @@ ansible-playbook -i inventory/hosts.ini site.yml --tags packages
 
 | Playbook | What it does | Typical run |
 | --- | --- | --- |
-| `ops-reboot.yml` | Workers one at a time: drain, reboot, wait for Ready, uncordon. Babbage last: etcd member check, snapshot copied off, confirm, reboot, check `isolcpus` and `/mnt/storage`, wait for pods and Flux | `--limit aida`, or `-e only_if_needed=true` on patch day |
+| `ops-reboot.yml` | Workers one at a time: drain, reboot, wait for Ready, uncordon. Babbage last: etcd member check, snapshot copied off, confirm, reboot, check `isolcpus` and `/mnt/storage`, wait for pods and Flux | `--limit aida`, or `-e only_if_needed=true` on patch day. Workers also reboot themselves when they need to (`infrastructure/kured`); Babbage never does |
 | `ops-k3s-upgrade.yml` | Refuses an unhealthy cluster, shows running vs pinned, upgrades Babbage through `k3s_primary` (all its guards), then each agent that's behind, drained one at a time; verifies versions and health | after bumping `k3s_version`; `--check` first |
 | `ops-etcd-drill.yml` | Copies the newest etcd snapshot off Babbage, restores *that copy* into a throwaway etcd on spare ports, checks the key namespaces and the SealedSecrets key came back. Logs to `~/k3s-snapshots/drill-log.tsv` | monthly; `-e etcd_drill_host=aida` to restore away from Babbage |
 
