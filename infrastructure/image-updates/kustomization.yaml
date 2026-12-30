@@ -11,4 +11,4 @@ resources:
   - monitoring.yaml
   - xteiro.yaml
   # - rtfc.yaml
-  # - belt.yaml
+  - belt.yaml
