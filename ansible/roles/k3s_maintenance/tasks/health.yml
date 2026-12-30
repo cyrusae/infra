@@ -5,8 +5,14 @@
 # k3s_maintenance_strict=true makes leftover problems fail the run.
 #
 # "Unhealthy pod": not Completed, and either not Running or not every
-# container ready (READY 1/2). Flux: any Kustomization or HelmRelease whose
-# READY column isn't True.
+# container ready (READY 1/2). Flux: any Kustomization or HelmRelease that
+# isn't Ready.
+#
+# Two things are skipped, because waiting never changes them:
+#   - paused Flux objects (spec.suspend: true): Flux doesn't check them, so
+#     they may never report Ready
+#   - failed Tekton build pods: a build that failed is over, and its pod only
+#     stays behind for its logs
 
 # Graceful node shutdown (k3s_graceful_shutdown) leaves the old pods behind as
 # Failed, reason "Terminated", next to their replacements. They'd look unhealthy
@@ -30,7 +36,11 @@
   ansible.builtin.shell:
     cmd: |
       set -o pipefail
-      k3s kubectl get pods -A --no-headers \
+      { k3s kubectl get pods -A --no-headers \
+          -l 'app.kubernetes.io/managed-by!=tekton-pipelines' &&
+        k3s kubectl get pods -A --no-headers \
+          -l 'app.kubernetes.io/managed-by=tekton-pipelines' \
+          --field-selector='status.phase!=Failed'; } \
         | awk '{ split($3, r, "/");
                  if ($4 != "Completed" && ($4 != "Running" || r[1] != r[2]))
                    print $1 "/" $2 "  " $3 "  " $4 }'
@@ -51,7 +61,8 @@
       k3s kubectl get \
         kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io \
         -A --no-headers \
-        | awk '$4 != "True" { print $1 "/" $2 "  READY=" $4 }'
+        -o custom-columns='NS:.metadata.namespace,KIND:.kind,NAME:.metadata.name,PAUSED:.spec.suspend,READY:.status.conditions[?(@.type=="Ready")].status' \
+        | awk '$4 != "true" && $5 != "True" { print $1 "/" $3 " (" $2 ")  READY=" $5 }'
     executable: /bin/bash
   become: true
   register: k3s_maintenance_bad_flux
@@ -68,11 +79,11 @@
       pods: >-
         {{ k3s_maintenance_bad_pods.stdout_lines
            if k3s_maintenance_bad_pods.stdout_lines | default([]) | length > 0
-           else 'all Running and ready, or Completed' }}
+           else 'all Running and ready, or finished' }}
       flux: >-
         {{ k3s_maintenance_bad_flux.stdout_lines
            if k3s_maintenance_bad_flux.stdout_lines | default([]) | length > 0
-           else 'every Kustomization and HelmRelease Ready' }}
+           else 'every Kustomization and HelmRelease Ready, or paused' }}
 
 - name: Fail on leftover problems (strict mode only)
   ansible.builtin.assert:
