@@ -40,7 +40,7 @@ spec:
               env:
                 # "yes" only prints what would go. "no" removes it.
                 - name: DRY_RUN
-                  value: "yes"
+                  value: "no"
                 # How many images to keep per app, the ones in use included.
                 - name: KEEP
                   value: "5"

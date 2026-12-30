@@ -108,26 +108,24 @@ It also clears builds whose tag was reused, which is what every save under `skaf
 
 If it can't read the registry, the cluster or GitHub, or an image it means to keep is already damaged, it stops with nothing removed. GitHub allows about four runs an hour, so a fifth stops with "rate limit exceeded".
 
-**It starts as a dry run**: it prints what it would remove, and removes nothing. To switch it on:
+To clean up now instead of on Sunday:
 
-1. `terraform apply` in `terraform/11-registry`. The registry is down for a few seconds.
-2. Look at what would go:
+```sh
+kubectl -n app-builds create job --from=cronjob/tidy-images clean-now
+kubectl -n app-builds logs -f job/clean-now
+kubectl -n app-builds delete job clean-now
+```
 
-   ```sh
-   kubectl -n app-builds create job --from=cronjob/tidy-images look
-   kubectl -n app-builds wait --for=condition=complete job/look --timeout=5m
-   kubectl -n app-builds logs job/look
-   kubectl -n app-builds delete job look
-   ```
-
-3. If you agree with the list, set `DRY_RUN` to `"no"` in `pipeline/tidy-images.yaml` and merge. The first cleanup is the next Sunday, or right away with the same commands.
-
-Once it's on, those commands remove images. This looks without removing:
+To only look, with nothing removed:
 
 ```sh
 kubectl -n app-builds create job --from=cronjob/tidy-images look --dry-run=client -o yaml \
   | kubectl set env --local -f - DRY_RUN=yes -o yaml | kubectl create -f -
+kubectl -n app-builds logs -f job/look
+kubectl -n app-builds delete job look
 ```
+
+To go back to dry runs every week, set `DRY_RUN` to `"yes"` in `pipeline/tidy-images.yaml`.
 
 **Freeing the space needs a restart.** Removing a tag only hides the image. The registry's own sweep is what empties the disk, and a push that lands during it could lose layers. So `tidy-images` waits for Tekton builds to finish, then restarts the registry, which sweeps before it opens (`terraform/11-registry`). A push from Ariel in those few seconds fails and can be repeated. Afterwards it checks that every image it kept still has all its parts.
 
@@ -142,5 +140,5 @@ curl -u dawnfire -X DELETE https://registry.dawnfire.casa/v2/belt/manifests/<tag
 ## Costs
 
 - **Memory:** about 100 MB while idle, measured on a test cluster: Tekton's five controllers and the listener. Two more that nothing here uses are kept at zero.
-- **Registry space:** each release adds an image, and `tidy-images` removes old ones once it's switched on (above). An unchanged layer is stored once, so a release that only changes code adds little. The volume is `registry-data`, 20Gi.
+- **Registry space:** each release adds an image, and `tidy-images` removes old ones every week (above). An unchanged layer is stored once, so a release that only changes code adds little. The volume is `registry-data`, 20Gi.
 - **Trust:** Tekton's controllers can start pods in any namespace. That's how Tekton works, but it means whoever can create a PipelineRun can run things on the cluster. Today that's you, Flux and the listener.
