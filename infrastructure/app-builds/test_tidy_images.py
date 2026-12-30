@@ -50,6 +50,15 @@ class WhatStays(unittest.TestCase):
         self.assertEqual(removed(images), ["aaa"])
         self.assertIsNone(tidy.made_at("aaa", "1970-01-01T00:00:00Z"))
 
+    def test_build_time_from_the_note(self):
+        time = "2026-12-30T07:59:17.01Z"
+        for predicate in (
+            {"runDetails": {"metadata": {"finishedOn": time}}},
+            {"metadata": {"buildFinishedOn": time}},
+        ):
+            self.assertEqual(tidy.build_finished({"predicate": predicate}), time)
+        self.assertEqual(tidy.build_finished({"predicate": {"packages": []}}), "")
+
     def test_in_use_by_digest_after_its_tag_moved_on(self):
         old = "sha256:" + "0" * 64
         images = [image("aaa", 1)]
