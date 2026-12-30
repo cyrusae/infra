@@ -64,3 +64,112 @@ spec:
         belt: {{ range .Changed.Changes }}{{ .OldValue }} -> {{ .NewValue }}{{ end }}
 
         Written by Flux (infrastructure/image-updates/belt.yaml).
+---
+# Holds belt's releases while it is sending a run, which a restart would
+# interrupt. Every minute it asks Prometheus whether belt is sending and sets
+# `suspend` on the ImagePolicy above. Suspended, the policy keeps the image it last
+# picked, so Flux has nothing new to commit; released, it picks the newest.
+#
+# `flux suspend image update belt` sets the same flag on the ImageUpdateAutomation,
+# which this never touches, so pausing by hand still works on its own.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hold-belt
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: hold-belt
+  template:
+    metadata:
+      labels:
+        app: hold-belt
+    spec:
+      serviceAccountName: hold-belt
+      # Nothing to finish: the flag stays as it was last set.
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: hold
+          image: curlimages/curl:8.24.0
+          env:
+            - name: PROMETHEUS
+              value: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+            # Five minutes of quiet before a release, so the gap between two lots
+            # of one plan doesn't let one through. If belt isn't reporting at all,
+            # it isn't sending either, and a fix must be able to reach it.
+            - name: SENDING
+              value: max_over_time(belt_runs_sending{k8s_namespace_name="belt"}[5m]) > 0
+            - name: POLICY
+              value: https://kubernetes.default.svc/apis/image.toolkit.fluxcd.io/v1/namespaces/flux-system/imagepolicies/belt
+          command: ["sh", "-uc"]
+          args:
+            - |
+              account=/var/run/secrets/kubernetes.io/serviceaccount
+              was=unknown
+              while true; do
+                # With no answer from Prometheus, leave the flag as it is.
+                answer=$(curl -fsS --max-time 10 -G "$PROMETHEUS/api/v1/query" --data-urlencode "query=$SENDING")
+                case "$answer" in
+                  '{"status":"success"'*'"result":[]'*) hold=false ;;
+                  '{"status":"success"'*) hold=true ;;
+                  *) hold= ;;
+                esac
+                # fieldManager: Flux undoes changes made under kubectl's name.
+                if [ -n "$hold" ] && curl -fsS --max-time 10 -o /dev/null --cacert $account/ca.crt \
+                    -H "Authorization: Bearer $(cat $account/token)" \
+                    -H 'Content-Type: application/merge-patch+json' \
+                    -X PATCH "$POLICY?fieldManager=hold-belt" -d "{\"spec\":{\"suspend\":$hold}}" \
+                  && [ "$hold" != "$was" ]; then
+                  was=$hold
+                  [ "$hold" = true ] && echo "belt is sending: holding releases" || echo "belt is not sending: releases go out"
+                fi
+                sleep 60
+              done
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hold-belt
+---
+# Change this one ImagePolicy, and nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hold-belt
+rules:
+  - apiGroups: ["image.toolkit.fluxcd.io"]
+    resources: ["imagepolicies"]
+    resourceNames: ["belt"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hold-belt
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hold-belt
+subjects:
+  - kind: ServiceAccount
+    name: hold-belt
+    namespace: flux-system
