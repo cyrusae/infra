@@ -152,6 +152,7 @@ apps/
 ├── belt/                    # sends model API requests after a person approves; includes its database
 ├── calibre-web/             # ebook library
 ├── claude-mcp/              # read-only view of the cluster and Grafana for Claude
+├── dot/                     # a personal agent on Discord, with her shell walled off from her passwords
 ├── grobid/                  # turns PDFs of papers into structured text
 ├── rtfc/                    # Discord bot for approval requests
 ├── tesserae/                # draws pictures and dashboards for e-ink screens

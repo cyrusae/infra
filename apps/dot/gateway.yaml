@@ -1,0 +1,401 @@
+---
+# Everything with a password. The first three containers share an image and Dot's state:
+#   coordinator  Discord, the schedule, approvals, saving memory to GitHub
+#   tools        her tools, served to the workbench
+#   egress       the workbench's way out to the web, limited to allowed sites
+#   obsidian     downloads a copy of an Obsidian vault for the tools to read
+#   gallery      a website of what she's made. Given that folder and nothing else
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dot-gateway
+  labels:
+    app.kubernetes.io/component: gateway
+  annotations:
+    # Secrets are read at startup.
+    reloader.stakater.com/auto: "true"
+spec:
+  # Never more than one: two would answer every message twice and overwrite each
+  # other's turn state. Recreate also because the volume is ReadWriteOnce.
+  # 0 until the secrets and logs are in place (README.md, "First start").
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dot-gateway
+  template:
+    metadata:
+      labels:
+        app: dot-gateway
+        app.kubernetes.io/name: dot
+        app.kubernetes.io/component: gateway
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      # Light enough for a laptop, so she goes to one if there is one and leaves the
+      # storage nodes for work that needs them. Her volumes stay on the storage nodes
+      # and are reached over the network, so a laptop should be wired first.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: dawnfire.casa/storage
+                    operator: DoesNotExist
+      securityContext: &podSecurity
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        # Or every start would go through every file on the volumes.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: checkout
+          image: registry.dawnfire.casa/dot-gateway
+          command: ["sh", "-euc"]
+          args:
+            - |
+              [ -d /state/repo/.git ] || git clone "$DOT_REPO" /state/repo
+              mkdir -p /state/repo/poc/logs /obsidian/vault /obsidian/config
+          env: &gitEnv
+            - name: DOT_REPO
+              valueFrom:
+                secretKeyRef:
+                  name: dot-git
+                  key: url
+            # GitHub's SSH on port 443, since the NetworkPolicy allows only web ports.
+            - name: GIT_SSH_COMMAND
+              value: >-
+                ssh -i /etc/dot-git/key -o IdentitiesOnly=yes
+                -o UserKnownHostsFile=/etc/dot-known-hosts/known_hosts
+                -o StrictHostKeyChecking=yes
+            - name: GIT_AUTHOR_NAME
+              value: Dot
+            - name: GIT_AUTHOR_EMAIL
+              value: dot@dot.invalid
+            - name: GIT_COMMITTER_NAME
+              value: Dot
+            - name: GIT_COMMITTER_EMAIL
+              value: dot@dot.invalid
+            - name: HOME
+              value: /tmp
+            - name: DOT_HOME
+              value: /state/repo/poc
+            - name: DOT_GIT_SYNC
+              value: "1"
+            - name: DOT_STUDIO
+              value: /studio
+            - name: DOT_RUNNER_URL
+              value: http://dot-workbench:8080
+            - name: DOT_TAP_HOST
+              value: 0.0.0.0
+            - name: RTFC_URL
+              value: http://rtfc.rtfc.svc:8000
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: obsidian
+              mountPath: /obsidian
+            - &state
+              name: state
+              mountPath: /state
+            - &tmp
+              name: tmp
+              mountPath: /tmp
+            - &gitKey
+              name: git-key
+              mountPath: /etc/dot-git
+              readOnly: true
+            - &knownHosts
+              name: known-hosts
+              mountPath: /etc/dot-known-hosts
+              readOnly: true
+      containers:
+        - name: coordinator
+          # Built from the dot repo: README.md, "Releasing a new version".
+          image: registry.dawnfire.casa/dot-gateway
+          imagePullPolicy: IfNotPresent
+          env: *gitEnv
+          envFrom:
+            - secretRef:
+                name: dot-gateway
+            - secretRef:
+                name: dot-runner
+          ports:
+            - name: taps
+              containerPort: 8000
+          startupProbe:
+            httpGet: &coordinatorHealth
+              path: /healthz
+              port: taps
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: *coordinatorHealth
+            periodSeconds: 30
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: *coordinatorHealth
+            periodSeconds: 10
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              memory: 768Mi
+          volumeMounts:
+            - *state
+            - *tmp
+            - *gitKey
+            - *knownHosts
+            # To attach pieces to messages.
+            - &studioReadOnly
+              name: studio
+              mountPath: /studio
+              readOnly: true
+        - name: tools
+          image: registry.dawnfire.casa/dot-gateway
+          imagePullPolicy: IfNotPresent
+          args: ["python", "/app/dot_mcp_server.py", "--http"]
+          env:
+            - name: DOT_HOME
+              value: /state/repo/poc
+            - name: DOT_TOOLS_HOST
+              value: 0.0.0.0
+            - name: DOT_OBSIDIAN
+              value: /obsidian/vault
+            - name: DOT_STUDIO
+              value: /studio
+            - name: DOT_STUDIO_URL
+              value: https://studio.dawnfire.casa
+            - name: GROBID_URL
+              value: http://grobid.grobid.svc:8070
+            # The Dawnfire servers, straight to their Services. HOST is the name each
+            # one answers to. Only the tools listed in dawnfire.py are passed on.
+            - name: DOT_ZOTERO_URL
+              value: http://zotero-mcp.zotero-mcp.svc:8000/mcp
+            - name: DOT_ZOTERO_HOST
+              value: mcp-zotero.dawnfire.casa
+            - name: DOT_GRAFANA_URL
+              value: http://grafana-mcp.claude-mcp.svc:8000/mcp
+            - name: DOT_GRAFANA_HOST
+              value: mcp-grafana.dawnfire.casa
+            - name: DOT_CLUSTER_URL
+              value: http://k8s-mcp.claude-mcp.svc:8080/mcp
+            - name: DOT_RECALL_URL
+              value: http://dot-search:8181
+            - name: RTFC_URL
+              value: http://rtfc.rtfc.svc:8000
+            - name: HOME
+              value: /tmp
+            - name: GIT_AUTHOR_NAME
+              value: Dot
+            - name: GIT_AUTHOR_EMAIL
+              value: dot@dot.invalid
+            - name: GIT_COMMITTER_NAME
+              value: Dot
+            - name: GIT_COMMITTER_EMAIL
+              value: dot@dot.invalid
+          envFrom:
+            - secretRef:
+                name: dot-gateway
+            - secretRef:
+                name: dot-tools
+            # Notion and Todoist. She starts without them.
+            - secretRef:
+                name: dot-assistant
+                optional: true
+            # Zotero and Grafana logins, and what the search pod fetches notes with.
+            - secretRef:
+                name: dot-dawnfire
+                optional: true
+            - secretRef:
+                name: dot-search
+                optional: true
+          ports:
+            - name: tools
+              containerPort: 8001
+          startupProbe:
+            httpGet: &toolsHealth
+              path: /healthz
+              port: tools
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: *toolsHealth
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: *toolsHealth
+            periodSeconds: 10
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              # Big PDFs and images are the peak.
+              memory: 1Gi
+          volumeMounts:
+            - *state
+            - *tmp
+            - name: studio
+              mountPath: /studio
+            # The notes only, not the login beside them.
+            - name: obsidian
+              mountPath: /obsidian/vault
+              subPath: vault
+              readOnly: true
+        - name: egress
+          image: registry.dawnfire.casa/dot-gateway
+          imagePullPolicy: IfNotPresent
+          args: ["python", "/app/egress.py"]
+          env:
+            - name: DOT_HOME
+              value: /state/repo/poc
+            - name: DOT_EGRESS_HOST
+              value: 0.0.0.0
+          ports:
+            - name: egress
+              containerPort: 3128
+          livenessProbe:
+            httpGet: &egressHealth
+              path: /healthz
+              port: egress
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: *egressHealth
+            periodSeconds: 10
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            # Only to read the shortlist and what's been approved.
+            - name: state
+              mountPath: /state
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+        # Downloads only. Waits until it's set up by hand, and never exits: a
+        # failing container here would take her other tools down with it.
+        - name: obsidian
+          image: registry.dawnfire.casa/dot-obsidian
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HOME
+              value: /tmp
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 20m
+              memory: 96Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: obsidian
+              mountPath: /obsidian
+            - *tmp
+        # No readiness probe: if it's slow, she shouldn't lose her tools with it.
+        - name: gallery
+          image: registry.dawnfire.casa/dot-gateway
+          imagePullPolicy: IfNotPresent
+          args: ["python", "/app/gallery.py"]
+          env:
+            - name: DOT_STUDIO
+              value: /studio
+            - name: DOT_GALLERY_HOST
+              value: 0.0.0.0
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: gallery
+              containerPort: 8002
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: gallery
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - *studioReadOnly
+            - *tmp
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: dot-state
+        - name: obsidian
+          persistentVolumeClaim:
+            claimName: dot-obsidian
+        - name: studio
+          persistentVolumeClaim:
+            claimName: dot-studio
+        - name: tmp
+          emptyDir: {}
+        - name: git-key
+          secret:
+            secretName: dot-git
+            items:
+              - key: key
+                path: key
+            defaultMode: 0400
+        - name: known-hosts
+          configMap:
+            name: github-known-hosts
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: github-known-hosts
+data:
+  # From https://api.github.com/meta, for GitHub's SSH on port 443.
+  known_hosts: |
+    [ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dot-gateway
+spec:
+  type: ClusterIP
+  selector:
+    app: dot-gateway
+  ports:
+    - name: taps
+      port: 8000
+      targetPort: taps
+    - name: tools
+      port: 8001
+      targetPort: tools
+    - name: egress
+      port: 3128
+      targetPort: egress

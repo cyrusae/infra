@@ -1,0 +1,43 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dot
+
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - pvc.yaml
+  - backup.yaml
+  # Uncomment once they're sealed (README.md, "First start", step 2).
+  # - dot-gateway.sealed.yaml
+  # - dot-runner.sealed.yaml
+  # - dot-tools.sealed.yaml
+  # - dot-claude.sealed.yaml
+  # - dot-git.sealed.yaml
+  # Optional, whenever it's ready ("Notion, Todoist and Obsidian").
+  # - dot-assistant.sealed.yaml
+  # - dot-dawnfire.sealed.yaml
+  # - dot-search.sealed.yaml
+  # - dot-claude-api.sealed.yaml
+  - gateway.yaml
+  - ingress.yaml
+  - workbench.yaml
+  - search.yaml
+  - prometheusrule.yaml
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/part-of: dot
+      app.kubernetes.io/managed-by: flux
+
+images:
+  - name: registry.dawnfire.casa/dot-gateway
+    newTag: "4014cc1"
+  - name: registry.dawnfire.casa/dot-obsidian
+    newTag: "4014cc1"
+  - name: registry.dawnfire.casa/dot-search
+    newTag: "4014cc1"
+  - name: registry.dawnfire.casa/dot-workbench
+    newTag: "4014cc1"

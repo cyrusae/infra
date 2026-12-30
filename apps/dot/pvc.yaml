@@ -1,0 +1,64 @@
+---
+# Dot's memory: a git checkout (blocks, vault, schedule) plus logs, which git
+# ignores. The checkout is pushed to GitHub every ten minutes; backup.yaml copies
+# the logs nightly.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-state
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 10Gi
+---
+# A copy of an Obsidian vault, and the login that downloads it. Both can be made
+# again (README.md, "Notion, Todoist and Obsidian").
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-obsidian
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 5Gi
+---
+# The workbench's home folder: Claude Code's transcripts and whatever Dot is
+# tinkering with. Losing it costs her open conversations, not her memory.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-workbench
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 10Gi
+---
+# Pictures and video Dot has finished. Apart from her memory because it's large and
+# can be made again: the code for every piece is in her vault. Longhorn takes disk
+# space only as it fills, and the volume can be grown later but not shrunk.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-studio
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 100Gi

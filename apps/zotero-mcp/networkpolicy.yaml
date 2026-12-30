@@ -1,5 +1,6 @@
 ---
-# In: only Traefik, so nothing in the cluster can go around the hostname.
+# In: Traefik, and Dot's gateway straight to the pod. Nothing else in the cluster can
+# go around the hostname.
 # Out: DNS and the public internet, but nothing in the cluster, on the home
 # network or on the tailnet. This pod downloads PDFs from the web, so if one ever
 # talked it into fetching an internal address, the connection would fail.
@@ -18,6 +19,13 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: traefik
+        # Dot's gateway, which reads with the same credential the portal uses.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: dot
+          podSelector:
+            matchLabels:
+              app: dot-gateway
   egress:
     - to:
         - namespaceSelector:

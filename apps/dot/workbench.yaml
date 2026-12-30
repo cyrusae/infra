@@ -1,0 +1,154 @@
+---
+# Where Dot thinks: Claude Code with permission checks off, her shell and Python.
+# She reads what strangers write, so assume anything in this pod can be turned
+# against her. It holds one real credential, the Claude login, because Claude Code
+# needs it here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dot-workbench
+  labels:
+    app.kubernetes.io/component: workbench
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  # One turn at a time, one home folder. 0 until the first start (README.md).
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dot-workbench
+  template:
+    metadata:
+      labels:
+        app: dot-workbench
+        app.kubernetes.io/name: dot
+        app.kubernetes.io/component: workbench
+    spec:
+      automountServiceAccountToken: false
+      # Lets a turn that's running finish.
+      terminationGracePeriodSeconds: 120
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      # Light enough for a laptop, so she goes to one if there is one and leaves the
+      # storage nodes for work that needs them. Her volumes stay on the storage nodes
+      # and are reached over the network, so a laptop should be wired first.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: dawnfire.casa/storage
+                    operator: DoesNotExist
+      # No DNS in this pod: a lookup can carry data out, and nothing here needs one.
+      # The gateway's address comes from Kubernetes (below); the proxy looks up sites.
+      dnsPolicy: None
+      dnsConfig:
+        nameservers: ["127.0.0.1"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Her own copy of her code, to read and change. Hers is never what runs.
+        # A new release reaches it here, without touching anything she's changed.
+        - name: code
+          image: registry.dawnfire.casa/dot-workbench
+          args: ["python", "/app/code_copy.py"]
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts: &mounts
+            - name: home
+              mountPath: /home/dot
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: workbench
+          image: registry.dawnfire.casa/dot-workbench
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DOT_RUNNER_HOST
+              value: 0.0.0.0
+            # DOT_GATEWAY_SERVICE_HOST is the Service's address, set by Kubernetes.
+            # If the Service is ever deleted and remade, restart this pod.
+            - name: DOT_TOOLS_URL
+              value: http://$(DOT_GATEWAY_SERVICE_HOST):8001/mcp
+            - name: HTTPS_PROXY
+              value: http://$(DOT_GATEWAY_SERVICE_HOST):3128
+            - name: HTTP_PROXY
+              value: http://$(DOT_GATEWAY_SERVICE_HOST):3128
+            - name: NO_PROXY
+              value: $(DOT_GATEWAY_SERVICE_HOST),127.0.0.1,localhost
+          envFrom:
+            - secretRef:
+                name: dot-runner
+            - secretRef:
+                name: dot-tools
+            - secretRef:
+                name: dot-claude
+            # Only used when config.yaml says `backend: api`.
+            - secretRef:
+                name: dot-claude-api
+                optional: true
+          ports:
+            - name: runner
+              containerPort: 8080
+          startupProbe:
+            httpGet: &health
+              path: /healthz
+              port: runner
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: *health
+            periodSeconds: 10
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              # Room for rendering video, which she does here.
+              cpu: "4"
+              memory: 4Gi
+          volumeMounts: *mounts
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: dot-workbench
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dot-workbench
+spec:
+  type: ClusterIP
+  selector:
+    app: dot-workbench
+  ports:
+    - name: runner
+      port: 8080
+      targetPort: runner

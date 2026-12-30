@@ -1,0 +1,40 @@
+---
+# The gallery of what Dot has made. No login, on purpose: *.dawnfire.casa points at a
+# home address, so it opens only at home or over Tailscale. Don't add this name to
+# the Cloudflare tunnel without putting a login in front of it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dot-studio
+spec:
+  type: ClusterIP
+  selector:
+    app: dot-gateway
+  ports:
+    - name: gallery
+      port: 80
+      targetPort: gallery
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dot-studio
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+    - hosts:
+        - studio.dawnfire.casa
+      secretName: dot-studio-tls
+  rules:
+    - host: studio.dawnfire.casa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dot-studio
+                port:
+                  name: gallery

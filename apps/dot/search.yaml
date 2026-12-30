@@ -1,0 +1,194 @@
+---
+# Dot's search by meaning (QMD). It fetches her notes, conversations and journal from
+# the gateway, indexes them, and answers searches. Nothing here is the only copy of
+# anything, and it holds no password but the one that fetches the notes.
+#
+# NEVER ON BABBAGE. Indexing is heavy CPU and memory work, and on Dec 27, 2026 it most
+# likely set off Babbage's CPU fault (apps/zotero-mcp/README.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dot-search
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-bulk
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dot-search
+  labels:
+    app.kubernetes.io/component: search
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  # 0 until there's a machine for it: README.md, "Search by meaning".
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dot-search
+  template:
+    metadata:
+      labels:
+        app: dot-search
+        app.kubernetes.io/name: dot
+        app.kubernetes.io/component: search
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: [babbage]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: registry.dawnfire.casa/dot-search
+          imagePullPolicy: IfNotPresent
+          env: &env
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: search
+              containerPort: 8181
+          startupProbe:
+            httpGet: &health
+              path: /health
+              port: search
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 30
+            timeoutSeconds: 15
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: *health
+            periodSeconds: 10
+            timeoutSeconds: 5
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 768Mi
+            limits:
+              cpu: "4"
+              memory: 2Gi
+          volumeMounts: &mounts
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+        - name: indexer
+          image: registry.dawnfire.casa/dot-search
+          imagePullPolicy: IfNotPresent
+          args: ["sh", "/usr/local/bin/search-index"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: DOT_CORPUS_URL
+              value: http://dot-gateway:8001/corpus
+          envFrom:
+            - secretRef:
+                name: dot-search
+          securityContext: *locked
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "4"
+              memory: 2Gi
+          volumeMounts: *mounts
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: dot-search
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dot-search
+spec:
+  type: ClusterIP
+  selector:
+    app: dot-search
+  ports:
+    - name: search
+      port: 8181
+      targetPort: search
+---
+# In: searches from the gateway. Out: the notes from the gateway, and HTTPS for the
+# embedding model, which is downloaded once and kept.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: search
+spec:
+  podSelector:
+    matchLabels:
+      app: dot-search
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: dot-gateway
+      ports:
+        - port: 8181
+          protocol: TCP
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: dot-gateway
+      ports:
+        - port: 8001
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP
