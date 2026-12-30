@@ -94,7 +94,7 @@ Common DNS-01 failures:
 
 | Variable | Default | Description |
 | ---------- | --------- | ------------- |
-| `chart_version` | `v1.21.3` | cert-manager Helm chart version. Upgrade one minor at a time; see `terraform/UPGRADES.md` |
+| `chart_version` | `v1.22.0` | cert-manager Helm chart version. Upgrade one minor at a time; see `terraform/UPGRADES.md` |
 | `namespace` | `cert-manager` | Deployment namespace |
 | `acme_email` | `cyrus@dawnfire.casa` | Let's Encrypt account email |
 | `kubeconfig_path` | `~/.kube/config` | Path to kubeconfig |

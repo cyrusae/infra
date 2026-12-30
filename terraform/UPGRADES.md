@@ -39,7 +39,7 @@ cert-manager supports one minor version at a time.
 cd terraform/05-cert-manager
 terraform apply -var chart_version=v1.20.5
 kubectl get certificates -A          # all READY=True before going on
-terraform apply                      # default is v1.21.3
+terraform apply -var chart_version=v1.21.4   # then step 5 for 1.22
 kubectl get certificates -A
 ```
 
@@ -100,3 +100,24 @@ provider content, Kubernetes 1.30+, Gateway API) don't touch this module.
 Afterwards check the dashboards and Nextcloud load through
 `*.dawnfire.casa`, and that `kubectl -n traefik logs deploy/traefik` has no
 errors about unknown fields.
+
+## 5. cert-manager v1.21.x -> v1.22.0 (before k3s 1.37)
+
+cert-manager 1.21 supports Kubernetes up to 1.36; 1.22 covers 1.34 to 1.38.
+From any 1.21 patch it's one apply:
+
+```bash
+cd terraform/05-cert-manager
+terraform init -backend-config=../backend.hcl
+terraform plan                       # only the cert-manager release's version
+terraform apply
+kubectl get clusterissuer            # both READY=True
+kubectl get certificates -A          # all READY=True
+```
+
+The upgrade doesn't reissue our certificates. The breaking changes in 1.22
+are about ECDSA keys, stricter checks on hand-written Certificates, HTTP-01
+solver images and wildcard CNAMEs. We use none of those: every certificate
+comes from an Ingress, with the default RSA key, one hostname and DNS-01.
+
+To go back: `terraform apply -var chart_version=v1.21.4`.
