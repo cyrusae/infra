@@ -41,6 +41,7 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 | `pipeline/tidy-runs.yaml` | nightly, keeps the newest ten runs of each app |
 | `pipeline/registry-login.sealed.yaml` | the registry login, sealed by you |
 | `manual-run.yaml` | a run to start by hand; Flux doesn't apply it |
+| `dot/` | Dot's own pipeline, which asks on Discord before anything goes live |
 
 ## Setup (once)
 

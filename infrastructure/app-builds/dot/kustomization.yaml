@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Dot's builds. Apart from ../repos because her repo is private, holds four images,
+# and nothing in it goes live until it's approved on Discord. README.md here.
+resources:
+  # Sealed on Ariel (README.md, "Setup").
+  - dot-source-flux.sealed.yaml
+  - dot-source.sealed.yaml
+  - release-gate-tokens.sealed.yaml
+  - tasks.yaml
+  - pipeline.yaml
+  - release-gate.yaml
+  - source.yaml
+
+configMapGenerator:
+  # The hash on the name restarts the pod when the script changes.
+  - name: release-gate
+    namespace: app-builds
+    files:
+      - release_gate.py

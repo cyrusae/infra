@@ -25,6 +25,13 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: dot
+        # release-gate, which asks before a new version of Dot goes live.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: app-builds
+          podSelector:
+            matchLabels:
+              app: release-gate
       ports:
         - port: 8000
           protocol: TCP
@@ -75,6 +82,13 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: dot
+        # release-gate, which asks before a new version of Dot goes live.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: app-builds
+          podSelector:
+            matchLabels:
+              app: release-gate
       ports:
         - port: 8000
           protocol: TCP

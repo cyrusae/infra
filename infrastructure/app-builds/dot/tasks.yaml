@@ -1,0 +1,270 @@
+---
+# What's in this version that isn't in the one Dot runs, for the card.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: dot-changes
+  namespace: app-builds
+spec:
+  description: List the commits since the version of Dot that production uses.
+  params:
+    - name: commit
+  results:
+    - name: since
+      description: The commit production runs, or nothing if it isn't an ancestor
+    - name: total
+    - name: size
+    - name: changes
+      description: The newest ones, a line each, as commit, author and title between tabs
+  steps:
+    - name: compare
+      image: alpine/git:v2.56.1
+      # ssh won't run as a user the image doesn't know, and it doesn't know 1000.
+      securityContext:
+        runAsUser: 65534
+      env:
+        - name: HOME
+          value: /tmp
+        - name: COMMIT
+          value: $(params.commit)
+        - name: GIT_SSH_COMMAND
+          value: ssh -i /dot-source/identity -o IdentitiesOnly=yes -o UserKnownHostsFile=/dot-source/known_hosts -o StrictHostKeyChecking=yes
+      computeResources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
+      volumeMounts:
+        - name: dot-source
+          mountPath: /dot-source
+          readOnly: true
+        - name: source
+          mountPath: /source
+      script: |
+        #!/bin/sh
+        set -eu
+        git clone --quiet --branch main --single-branch ssh://git@github.com/cyrusae/dot /source/dot
+        git clone --quiet --depth 1 https://github.com/cyrusae/infra /source/infra
+        running=$(sed -n 's/^ *newTag: "\([^"]*\)".*/\1/p' /source/infra/apps/dot/kustomization.yaml | head -n 1)
+        old=${running##*-}
+        cd /source/dot
+        if [ -n "$old" ] && git merge-base --is-ancestor "$old" "$COMMIT" 2>/dev/null; then
+          range="$old..$COMMIT"
+        else
+          old=""; range="$COMMIT"
+        fi
+        # What Dot saves to her memory isn't part of a version.
+        set -- "$range" -- 'poc/*.py' poc/Dockerfile poc/pyproject.toml poc/uv.lock poc/studio.txt 'poc/*.sh' 'poc/mcp-config*.json'
+        printf %s "$old" > "$(results.since.path)"
+        git rev-list --count "$@" > "$(results.total.path)"
+        : > "$(results.size.path)"
+        [ -z "$old" ] || git diff --shortstat "$@" | tr -d '\n' > "$(results.size.path)"
+        # Results together may be 4 KB, so ten, and cut short.
+        git log -10 --format='%h%x09%<(24,trunc)%an%x09%<(80,trunc)%s' "$@" > "$(results.changes.path)"
+        cat "$(results.changes.path)"
+  volumes:
+    - name: source
+      emptyDir: {}
+    - name: dot-source
+      secret:
+        secretName: dot-source
+        defaultMode: 0440
+---
+# The same as ../pipeline/task-build-image.yaml, for a private repo with its
+# Dockerfile in a folder and four images in it.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: build-dot
+  namespace: app-builds
+spec:
+  description: Build Dot's four images on BuildKit and push them.
+  params:
+    - name: commit
+    - name: tag
+  steps:
+    - name: clone
+      image: alpine/git:v2.56.1
+      # ssh won't run as a user the image doesn't know, and it doesn't know 1000.
+      securityContext:
+        runAsUser: 65534
+      env:
+        - name: HOME
+          value: /tmp
+        - name: COMMIT
+          value: $(params.commit)
+        - name: GIT_SSH_COMMAND
+          value: ssh -i /dot-source/identity -o IdentitiesOnly=yes -o UserKnownHostsFile=/dot-source/known_hosts -o StrictHostKeyChecking=yes
+      computeResources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
+      volumeMounts:
+        - name: dot-source
+          mountPath: /dot-source
+          readOnly: true
+        - name: source
+          mountPath: /source
+      script: |
+        #!/bin/sh
+        set -eu
+        git clone --quiet --branch main --single-branch ssh://git@github.com/cyrusae/dot /source/repo
+        cd /source/repo
+        if ! git merge-base --is-ancestor "$COMMIT" HEAD; then
+          echo "$COMMIT is not on main; refusing to build it" >&2
+          exit 1
+        fi
+        git checkout --quiet "$COMMIT"
+        git log -1 --format='Building %h: %s'
+    - name: build
+      # Same version as the daemon in infrastructure/buildkit.
+      image: moby/buildkit:v0.35.2-rootless
+      env:
+        - name: HOME
+          value: /tmp
+        - name: COMMIT
+          value: $(params.commit)
+        - name: TAG
+          value: $(params.tag)
+        # buildctl passes this login to the daemon for the push.
+        - name: DOCKER_CONFIG
+          value: /registry-login
+      computeResources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
+      volumeMounts:
+        - name: source
+          mountPath: /source
+        - name: registry-login
+          mountPath: /registry-login
+          readOnly: true
+        - name: kubectl
+          mountPath: /kubectl
+          readOnly: true
+      script: |
+        #!/bin/sh
+        set -eu
+        export PATH="$PATH:/kubectl/bin"
+        # The gateway last: choose-tag looks for it to tell whether a commit is done.
+        for part in search obsidian workbench gateway; do
+          echo "== $part"
+          buildctl --addr 'kube-pod://buildkitd-0?namespace=buildkit' build \
+            --progress plain \
+            --frontend dockerfile.v0 \
+            --local context=/source/repo/poc \
+            --local dockerfile=/source/repo/poc \
+            --opt target="$part" \
+            --opt platform=linux/amd64 \
+            --opt label:org.opencontainers.image.revision="$COMMIT" \
+            --output type=image,name="registry.dawnfire.casa/dot-$part:$TAG",push=true
+        done
+        echo "Pushed all four as $TAG"
+  volumes:
+    - name: source
+      emptyDir: {}
+    - name: dot-source
+      secret:
+        secretName: dot-source
+        defaultMode: 0440
+    - name: registry-login
+      secret:
+        secretName: registry-login
+        items:
+          - key: .dockerconfigjson
+            path: config.json
+    - name: kubectl
+      image:
+        reference: rancher/kubectl:v1.36.2
+---
+# Runs Dot's tests in the image she'd get, with no network (release-gate.yaml).
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: test-dot
+  namespace: app-builds
+spec:
+  description: Run Dot's test suite in the image that was just built.
+  params:
+    - name: tag
+  results:
+    - name: summary
+  steps:
+    - name: test
+      image: registry.dawnfire.casa/dot-workbench:$(params.tag)
+      env:
+        - name: HOME
+          value: /tmp/home
+      computeResources:
+        requests:
+          cpu: 200m
+          memory: 256Mi
+        limits:
+          memory: 2Gi
+      script: |
+        #!/bin/sh
+        set -u
+        mkdir -p "$HOME" && python /app/code_copy.py >/dev/null && cd "$HOME/code" || exit 1
+        PYTHONPATH=. python -m pytest -q -p no:cacheprovider > /tmp/tests.txt 2>&1
+        failed=$?
+        tail -n 60 /tmp/tests.txt
+        tail -n 1 /tmp/tests.txt | cut -c1-80 | tr -d '\n' > "$(results.summary.path)"
+        exit $failed
+---
+# Hands the version to release-gate, which posts the card.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: ask-release
+  namespace: app-builds
+spec:
+  description: Ask on Discord whether to release this version of Dot.
+  params:
+    - name: tag
+    - name: tests
+    - name: since
+    - name: total
+    - name: size
+    - name: changes
+  steps:
+    - name: ask
+      image: python:3.12-slim
+      # Everything as environment variables: commit titles can hold any character.
+      env:
+        - name: TAG
+          value: $(params.tag)
+        - name: TESTS
+          value: $(params.tests)
+        - name: SINCE
+          value: $(params.since)
+        - name: TOTAL
+          value: $(params.total)
+        - name: SIZE
+          value: $(params.size)
+        - name: CHANGES
+          value: $(params.changes)
+      computeResources:
+        requests:
+          cpu: 50m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+      script: |
+        #!/usr/bin/env python3
+        import json, os, sys, urllib.error, urllib.request
+        env = os.environ
+        lines = [line.split("\t", 2) for line in env["CHANGES"].splitlines() if line.count("\t") >= 2]
+        version = {
+            "tag": env["TAG"], "tests": env["TESTS"], "since": env["SINCE"], "size": env["SIZE"], "total": int(env["TOTAL"].strip() or 0),
+            "changes": [{"commit": c.strip(), "author": a.strip(), "title": t.strip()} for c, a, t in lines],
+        }
+        request = urllib.request.Request("http://release-gate:8000/versions", json.dumps(version).encode())
+        try:
+            print(json.load(urllib.request.urlopen(request, timeout=60))["said"])
+        except urllib.error.HTTPError as e:
+            sys.exit(f"release-gate said {e.code}: {e.read().decode(errors='replace')}")

@@ -1,0 +1,34 @@
+---
+# Watches Dot's main branch. The listener knows this name and runs release-dot for
+# it, not release-image (../pipeline/listener.yaml).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: dot
+  namespace: flux-system
+  labels:
+    dawnfire.casa/builds: "true"
+spec:
+  interval: 1m
+  url: ssh://git@github.com/cyrusae/dot
+  ref:
+    branch: main
+  # A key that can read this one repo.
+  secretRef:
+    name: dot-source
+  # Only what goes in the images. Dot saves her memory to main every ten minutes, and
+  # her prompt and settings reach her without a build.
+  ignore: |
+    /*
+    !/poc
+    /poc/*
+    !/poc/Dockerfile
+    !/poc/.dockerignore
+    !/poc/*.py
+    !/poc/mcp-config*.json
+    !/poc/orchestrator
+    !/poc/pyproject.toml
+    !/poc/uv.lock
+    !/poc/studio.txt
+    !/poc/obsidian-sync.sh
+    !/poc/search-index.sh

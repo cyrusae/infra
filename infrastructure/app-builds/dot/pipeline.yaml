@@ -1,0 +1,123 @@
+---
+# A commit to Dot's repo becomes four images, tested, and a question on Discord.
+# Nothing here deploys: release-gate.yaml has the rest.
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: release-dot
+  namespace: app-builds
+spec:
+  description: Build and test Dot, then ask whether to release it.
+  params:
+    - name: commit
+      description: Full commit hash
+  tasks:
+    - name: choose-tag
+      taskRef:
+        name: choose-tag
+      params:
+        - name: image
+          value: registry.dawnfire.casa/dot-gateway
+        - name: commit
+          value: $(params.commit)
+    - name: changes
+      taskRef:
+        name: dot-changes
+      params:
+        - name: commit
+          value: $(params.commit)
+    - name: build
+      when:
+        - input: $(tasks.choose-tag.results.build)
+          operator: in
+          values: ["yes"]
+      taskRef:
+        name: build-dot
+      params:
+        - name: commit
+          value: $(params.commit)
+        - name: tag
+          value: $(tasks.choose-tag.results.tag)
+    # Runs even if the build was skipped because the images exist, so running the
+    # pipeline again on the same commit tests and asks again.
+    - name: test
+      runAfter: [build]
+      taskRef:
+        name: test-dot
+      params:
+        - name: tag
+          value: $(tasks.choose-tag.results.tag)
+    - name: ask
+      taskRef:
+        name: ask-release
+      params:
+        - name: tag
+          value: $(tasks.choose-tag.results.tag)
+        - name: tests
+          value: $(tasks.test.results.summary)
+        - name: since
+          value: $(tasks.changes.results.since)
+        - name: total
+          value: $(tasks.changes.results.total)
+        - name: size
+          value: $(tasks.changes.results.size)
+        - name: changes
+          value: $(tasks.changes.results.changes)
+  finally:
+    - name: report-result
+      taskRef:
+        name: report-result
+      params:
+        - name: app
+          value: dot
+        - name: commit
+          value: $(params.commit)
+        - name: run
+          value: $(context.pipelineRun.name)
+        - name: status
+          value: $(tasks.status)
+---
+# Started by the listener's new-dot-commit trigger (../pipeline/listener.yaml).
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerTemplate
+metadata:
+  name: release-dot
+  namespace: app-builds
+spec:
+  params:
+    - name: commit
+  resourcetemplates:
+    # manual-run.yaml is the same run, for starting by hand. Change both.
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      metadata:
+        generateName: dot-
+        namespace: app-builds
+        labels:
+          dawnfire.casa/app: dot
+      spec:
+        pipelineRef:
+          name: release-dot
+        params:
+          - name: commit
+            value: $(tt.params.commit)
+        timeouts:
+          pipeline: 50m
+          tasks: 45m
+          finally: 5m
+        taskRunTemplate:
+          podTemplate:
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              fsGroup: 1000
+              seccompProfile:
+                type: RuntimeDefault
+        # Only the build may talk to the cluster, and only to reach BuildKit.
+        taskRunSpecs:
+          - pipelineTaskName: build
+            serviceAccountName: image-builder
+            podTemplate:
+              automountServiceAccountToken: true
