@@ -54,11 +54,12 @@ From `database.yaml`, CNPG makes the rest:
 
 Merge to `main` in the belt repo. Tekton builds it and Flux deploys it a few minutes later (`infrastructure/app-builds`, `infrastructure/image-updates`, which also say how to roll back). A push that only touches docs releases nothing.
 
-A release restarts belt, and that interrupts a run in progress. Before a long run, pause releases, and resume them afterwards:
+A release restarts belt, so it waits while a run is sending and goes out once belt has been quiet for five minutes. To release anyway, or to stop releases until you say so:
 
 ```sh
-flux suspend image update belt
-flux resume image update belt    # moves to the newest image right away
+flux resume image policy belt     # release now, even during a run
+flux suspend image update belt    # no releases until you resume
+flux resume image update belt     # moves to the newest image right away
 ```
 
 The new pod applies any new migrations before the service starts; if one fails, belt stays down until you roll back or release a fix, because the old pod has already stopped.
