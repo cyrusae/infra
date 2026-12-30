@@ -1,0 +1,20 @@
+---
+# In: only Traefik. Out: nothing at all, not even DNS. OCRmyPDF never needs the
+# network, and its authors warn that it isn't hardened against hostile PDFs, so a
+# bad one that took over this pod would have nowhere to go.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: traefik-in-nothing-out
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+  egress: []

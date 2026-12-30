@@ -153,6 +153,7 @@ apps/
 ├── calibre-web/             # ebook library
 ├── claude-mcp/              # read-only view of the cluster and Grafana for Claude
 ├── grobid/                  # turns PDFs of papers into structured text
+├── ocrmypdf/                # makes scanned PDFs searchable
 ├── rtfc/                    # Discord bot for approval requests
 ├── tesserae/                # draws pictures and dashboards for e-ink screens
 ├── tinyauth/                # login page for web UIs that have none
