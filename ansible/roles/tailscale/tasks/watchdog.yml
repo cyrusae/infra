@@ -1,0 +1,62 @@
+---
+# roles/tailscale/tasks/watchdog.yml
+# Restarts Tailscale when it's up but stuck offline, as Babbage's was on
+# Dec 29, 2026: the internet dropped for a few minutes, and Tailscale stayed
+# offline until tailscaled was restarted by hand. The rules for when it
+# restarts are at the top of files/tailscale-watchdog.
+#
+# What it did on a node:
+#   journalctl -u tailscale-watchdog
+#   ls /var/log/tailscale-watchdog
+
+# Readable by the adm group, like the rest of /var/log, so no sudo needed.
+- name: Create the folder for logs saved before a restart
+  ansible.builtin.file:
+    path: /var/log/tailscale-watchdog
+    state: directory
+    owner: root
+    group: adm
+    mode: "2750"
+  become: true
+
+# roles/common creates this too (auto_updates.yml). It's repeated here so that
+# this role also works alone, with --tags tailscale.
+- name: Create the folder node-exporter reads
+  ansible.builtin.file:
+    path: /var/lib/node_exporter/textfile_collector
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Install the Tailscale check
+  ansible.builtin.copy:
+    src: tailscale-watchdog
+    dest: /usr/local/sbin/tailscale-watchdog
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Install the Tailscale check's units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - tailscale-watchdog.service
+    - tailscale-watchdog.timer
+  become: true
+  notify: Restart the Tailscale check timer
+
+- name: Run the Tailscale check every minute
+  ansible.builtin.systemd:
+    name: tailscale-watchdog.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+  when: not ansible_check_mode

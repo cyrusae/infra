@@ -1,0 +1,120 @@
+#!/bin/sh
+# Managed by Ansible (roles/tailscale). Restarts Tailscale when it's stuck: up
+# and logged in, but not connected to its control server. systemd can't see
+# that by itself, because the service never stops running.
+#
+# Runs once a minute (tailscale-watchdog.timer) and restarts it only when:
+#   1. Tailscale was offline for 3 checks in a row, and
+#   2. its control server answered this node at each of them, and
+#   3. the last restart was at least 15 minutes ago.
+#
+# The server has to answer because without it a restart fixes nothing, and
+# drops the peer list that keeps existing connections working. It has to answer
+# all 3 times because Tailscale normally reconnects by itself within a minute
+# of the internet coming back.
+#
+# Before a restart it saves what Tailscale was doing to /var/log/tailscale-watchdog.
+#
+# A restart can't fix a login that ended (an expired key, or a node removed in
+# the admin console), so for that it only writes a metric for node-exporter:
+#   node_tailscale_needs_login   1 if someone has to log this node in again
+# The alert is TailscaleNeedsLogin in terraform/08-prometheus-grafana.
+#
+# What it did: journalctl -u tailscale-watchdog
+set -eu
+
+checks_needed=3
+restart_gap=900 # seconds
+logs_kept=10
+
+run_dir=${RUN_DIR:-/run/tailscale-watchdog}
+log_dir=${LOG_DIR:-/var/log/tailscale-watchdog}
+metrics_dir=${METRICS_DIR:-/var/lib/node_exporter/textfile_collector}
+
+offline_file=$run_dir/offline-checks
+restart_file=$run_dir/last-restart
+
+# <5> is the "notice" level. The unit drops anything below it, so systemd's own
+# "started" and "finished" lines don't fill the journal every minute.
+say() { echo "<5>$*"; }
+
+write_metric() {
+  tmp=$(mktemp "$metrics_dir/.tailscale.XXXXXX") || return 1
+  {
+    echo '# HELP node_tailscale_needs_login 1 if Tailscale is logged out and someone has to log it in again.'
+    echo '# TYPE node_tailscale_needs_login gauge'
+    echo "node_tailscale_needs_login $1"
+  } > "$tmp"
+  # Rename, so node-exporter never reads a half-written file.
+  chmod 0644 "$tmp"
+  mv "$tmp" "$metrics_dir/tailscale.prom"
+}
+
+save_logs() {
+  # The journal has the history. The goroutine dump shows what each part of
+  # tailscaled is waiting on, which is lost once it restarts.
+  file=$log_dir/$(date +%Y-%m-%dT%H%M%S).log
+  {
+    echo "== tailscale status"
+    timeout 10 tailscale status || true
+    echo "== tailscaled goroutines"
+    timeout 10 tailscale debug daemon-goroutines || true
+    echo "== tailscaled journal, last hour"
+    timeout 30 journalctl -u tailscaled --since -1h --no-pager || true
+  } > "$file" 2>&1
+  # Names sort by date, so this keeps the newest ones.
+  find "$log_dir" -name '*.log' | sort -r | tail -n +$((logs_kept + 1)) | xargs -r rm -f
+  say "Saved Tailscale's recent logs to $file"
+}
+
+# No answer means tailscaled is stopped or still starting. Someone may have
+# stopped it on purpose, and systemd already restarts it after a crash.
+if ! status=$(timeout 10 tailscale status --json --peers=false 2>/dev/null); then
+  rm -f "$offline_file"
+  exit 0
+fi
+
+state=$(echo "$status" | jq -r .BackendState)
+online=$(echo "$status" | jq -r .Self.Online)
+
+needs_login=0
+[ "$state" != NeedsLogin ] || needs_login=1
+# Neither a full disk nor a missing folder may stop the restart further down.
+write_metric "$needs_login" || say "Couldn't write the metric to $metrics_dir"
+
+if [ "$state" != Running ] || [ "$online" != false ]; then
+  if [ -e "$offline_file" ] && [ "$state" = Running ]; then
+    say "Tailscale is online again"
+  fi
+  rm -f "$offline_file"
+  exit 0
+fi
+
+# The same address tailscaled asks first when it connects.
+server=$(timeout 10 tailscale debug prefs | jq -r '.ControlURL // empty')
+server=${server:-https://controlplane.tailscale.com}
+if ! curl -fsS -o /dev/null --max-time 10 "$server/key?v=138" 2>/dev/null; then
+  # Say it once per outage.
+  [ "$(cat "$offline_file" 2>/dev/null)" = 0 ] ||
+    say "Tailscale is offline, but so is $server from here. Waiting, since a restart wouldn't help."
+  echo 0 > "$offline_file"
+  exit 0
+fi
+
+offline=$(($(cat "$offline_file" 2>/dev/null || echo 0) + 1))
+echo "$offline" > "$offline_file"
+[ "$offline" -ne 1 ] || say "Tailscale is offline, though $server answers"
+[ "$offline" -ge "$checks_needed" ] || exit 0
+
+# Time since boot, so a clock correction can't stretch or skip the wait.
+now=$(cut -d. -f1 /proc/uptime)
+if [ -s "$restart_file" ] && [ $((now - $(cat "$restart_file"))) -lt "$restart_gap" ]; then
+  exit 0
+fi
+
+say "Still offline after $offline checks in a row. Restarting Tailscale."
+save_logs || say "Couldn't save Tailscale's recent logs to $log_dir"
+echo "$now" > "$restart_file"
+echo 0 > "$offline_file"
+# try-restart does nothing if someone has stopped it in the meantime.
+systemctl try-restart tailscaled

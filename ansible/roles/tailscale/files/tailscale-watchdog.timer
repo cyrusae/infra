@@ -1,0 +1,12 @@
+# Managed by Ansible (roles/tailscale).
+[Unit]
+Description=Check every minute whether Tailscale is stuck
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+# systemd's default lets a timer run up to a minute late.
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

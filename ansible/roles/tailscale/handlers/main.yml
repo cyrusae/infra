@@ -3,3 +3,12 @@
   ansible.builtin.apt:
     update_cache: true
   become: true
+
+- name: Restart the Tailscale check timer
+  ansible.builtin.systemd:
+    name: tailscale-watchdog.timer
+    state: restarted
+    daemon_reload: true
+  become: true
+  # A dry run doesn't write the timer, so restarting it would fail.
+  when: not ansible_check_mode
