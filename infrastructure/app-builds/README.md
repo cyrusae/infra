@@ -94,16 +94,19 @@ On Dec 28 all three were.
 
 ## Cleaning up old images
 
-Sundays at 4:50 AM, `tidy-images` removes old images from the registry. For each app it keeps:
+Sundays at 4:50 AM, `tidy-images` removes old images from the registry. It keeps five per app in total, and fills the five places in this order:
 
-- the newest five releases, meaning Tekton's dated tags, so there is something to roll back to
-- the newest five other builds: Skaffold's, and yours by hand
-- anything a workload on the cluster uses, running or scaled to zero
-- anything named in this repo's YAML, Terraform or JSON, on `main` or in an open pull request
+1. the newest image
+2. any in use: a workload on the cluster refers to it (running or scaled to zero), or this repo's YAML, Terraform or JSON names it, on `main` or as something an open pull request adds
+3. the second newest, the third newest, and so on
 
-The two fives are separate so that an afternoon of Skaffold builds can't push out the releases. It also clears builds whose tag was reused, which is what every save under `skaffold dev` leaves behind.
+An image in use always stays, even if that makes more than five. To keep more or fewer, change `KEEP` in `pipeline/tidy-images.yaml`.
 
-If it can't read the registry, the cluster or GitHub, or an image it means to keep is already damaged, it stops with nothing removed.
+Skaffold's builds count too, so after a long evening of them the older releases may be gone. To go back to one of those, build its commit again with `manual-run.yaml`.
+
+It also clears builds whose tag was reused, which is what every save under `skaffold dev` leaves behind.
+
+If it can't read the registry, the cluster or GitHub, or an image it means to keep is already damaged, it stops with nothing removed. GitHub allows about four runs an hour, so a fifth stops with "rate limit exceeded".
 
 **It starts as a dry run**: it prints what it would remove, and removes nothing. To switch it on:
 

@@ -41,7 +41,7 @@ spec:
                 # "yes" only prints what would go. "no" removes it.
                 - name: DRY_RUN
                   value: "yes"
-                # How many releases to keep per app, and as many other builds.
+                # How many images to keep per app, the ones in use included.
                 - name: KEEP
                   value: "5"
               resources:

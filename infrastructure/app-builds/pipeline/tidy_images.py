@@ -1,10 +1,12 @@
 """Remove old images from the registry. Run weekly by tidy-images.yaml.
 
-What stays, per app:
-  - the newest KEEP releases (Tekton's tags, 20261228-111327-91d902f)
-  - the newest KEEP others (Skaffold's, and builds by hand)
-  - anything a workload on the cluster refers to, running or scaled to zero
-  - anything named in infra, on main or in an open pull request
+What stays, per app, is KEEP images in total. Places go in this order:
+  1. the newest image
+  2. any in use: a workload on the cluster refers to it, running or scaled to
+     zero, or infra names it, on main or as something an open pull request adds
+  3. the second newest, the third, and so on
+
+One in use always stays, even if that makes more than KEEP.
 
 Everything is read before anything is removed, so if any of those can't be
 checked, the run stops with the registry as it was.
@@ -261,24 +263,36 @@ def wait_for_builds():
 # --- infra on GitHub ---
 
 
+def words_in_tree(ref):
+    """Every word in infra's YAML, Terraform and JSON at one commit. Looking for a
+    tag anywhere, not only after `newTag:`, can keep an image too many but can't
+    miss a pin that's written some other way."""
+    words = set()
+    body, _ = fetch(f"{GITHUB_FILES}/{INFRA}/tar.gz/{ref}")
+    with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as files:
+        for member in files:
+            if member.isfile() and member.name.endswith((".yaml", ".yml", ".tf", ".json")):
+                text = files.extractfile(member).read().decode(errors="replace")
+                for word in re.findall(r"sha256:[0-9a-f]{64}|\w[\w.-]*", text):
+                    words |= {word, word.rstrip(".-")}
+    return words
+
+
 def words_in_infra():
-    """{word: where}, for every word in infra's YAML, Terraform and JSON. Looking
-    for a tag anywhere, not only after `newTag:`, can keep an image too many but
-    can't miss a pin that's written some other way."""
+    """{word: where}, for main and for what each open pull request adds. A branch
+    also carries the tags main had when it was made, and those don't count."""
+    words = dict.fromkeys(words_in_tree("refs/heads/main"), "infra main")
     body, _ = fetch(f"{GITHUB_API}/repos/{INFRA}/pulls?state=open&per_page=100")
-    places = {"main": "refs/heads/main"}
+    trees = {}
     for pull in json.loads(body):
-        places[f"PR #{pull['number']}"] = f"refs/pull/{pull['number']}/head"
-    words = {}
-    for place, ref in places.items():
-        body, _ = fetch(f"{GITHUB_FILES}/{INFRA}/tar.gz/{ref}")
-        with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as files:
-            for member in files:
-                if member.isfile() and member.name.endswith((".yaml", ".yml", ".tf", ".json")):
-                    text = files.extractfile(member).read().decode(errors="replace")
-                    for word in re.findall(r"sha256:[0-9a-f]{64}|\w[\w.-]*", text):
-                        words.setdefault(word, f"infra {place}")
-                        words.setdefault(word.rstrip(".-"), f"infra {place}")
+        head = pull["head"]["sha"]
+        # Page 2 leaves out the list of changed files, which can be huge.
+        body, _ = fetch(f"{GITHUB_API}/repos/{INFRA}/compare/main...{head}?per_page=1&page=2")
+        start = json.loads(body)["merge_base_commit"]["sha"]
+        if start not in trees:
+            trees[start] = words_in_tree(start)
+        for word in words_in_tree(head) - trees[start]:
+            words.setdefault(word, f"infra PR #{pull['number']}")
     return words
 
 
@@ -294,9 +308,6 @@ def decide(images, used, words, keep=KEEP):
     decisions = {}
     for app in sorted({image.app for image in images}):
         mine = [image for image in images if image.app == app]
-        held = [image for image in mine if image.tag == held_tag(image.digest)]
-        releases = [image for image in mine if RELEASE.match(image.tag)]
-        others = [image for image in mine if image not in held and image not in releases]
         for image in mine:
             who = used.get((app, image.tag)) or used.get((app, image.digest))
             where = words.get(image.tag) or words.get(image.digest)
@@ -305,15 +316,19 @@ def decide(images, used, words, keep=KEEP):
                 or (where and f"named in {where}")
                 or (None if image.made else "no date on it, so I can't tell its age")
             )
-        for group, name in ((releases, "releases"), (others, "other builds")):
-            newest = []
-            for image in sorted((i for i in group if i.made), key=lambda i: i.made, reverse=True):
-                # Two tags on one image count once.
-                if image.digest not in newest and len(newest) < keep:
-                    newest.append(image.digest)
-                if image.digest in newest:
-                    key = app, image.tag
-                    decisions[key] = decisions[key] or f"one of the newest {keep} {name}"
+        # Tags that hold an old image in place (held_tag) are never "the newest".
+        dated = [i for i in mine if i.made and i.tag != held_tag(i.digest)]
+        dated.sort(key=lambda image: image.made, reverse=True)
+        # By digest, because two tags on one image take one place.
+        places = {i.digest for i in mine if i.made and decisions[app, i.tag]}
+        places |= {image.digest for image in dated[:1]}
+        for image in dated:
+            if image.digest in places or len(places) < keep:
+                places.add(image.digest)
+                key = app, image.tag
+                decisions[key] = decisions[key] or (
+                    "the newest" if image.digest == dated[0].digest else "one of the newest"
+                )
     return decisions
 
 

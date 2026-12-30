@@ -23,18 +23,22 @@ def removed(images, used=None, words=None):
 
 
 class WhatStays(unittest.TestCase):
-    def test_newest_of_each_kind(self):
-        releases = [image(f"202612{day}-101010-abcdef{day - 9}") for day in (10, 11, 12)]
-        builds = [image("aaa", 20), image("bbb", 22), image("ccc", 21)]
-        self.assertEqual(removed(releases + builds), ["20261210-101010-abcdef1", "aaa"])
+    letters = [image(tag, day) for day, tag in enumerate(["aaa", "bbb", "ccc", "ddd", "eee"], 1)]
 
-    def test_each_app_has_its_own_newest(self):
+    def test_newest_whoever_built_it(self):
+        release = image("20261203-120000-abcdef1")
+        self.assertEqual(removed([*self.letters, release]), [release.tag, "aaa", "bbb", "ccc"])
+
+    def test_each_app_has_its_own_places(self):
         self.assertEqual(removed([image("aaa", 1), image("bbb", 2), image("ccc", 3, app="dot")]), [])
 
-    def test_in_use_or_named_stays_and_takes_no_place(self):
-        images = [image(tag, day) for day, tag in enumerate(["aaa", "bbb", "ccc", "ddd", "eee"], 1)]
+    def test_in_use_goes_before_second_newest(self):
         used = {("belt", "aaa"): "belt/belt", ("dot", "bbb"): "another app"}
-        self.assertEqual(removed(images, used, {"ccc": "infra main"}), ["bbb"])
+        self.assertEqual(removed(self.letters, used), ["bbb", "ccc", "ddd"])
+
+    def test_newest_and_all_in_use_stay_even_past_the_limit(self):
+        used = {("belt", "aaa"): "belt/belt", ("belt", "bbb"): "belt-dev/belt"}
+        self.assertEqual(removed(self.letters, used, {"ccc": "infra main"}), ["ddd"])
 
     def test_two_tags_on_one_image_count_once(self):
         shared = "sha256:" + "f" * 64
