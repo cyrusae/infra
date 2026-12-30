@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCR a PDF</title>
+<style>
+  :root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif; }
+  body { max-width: 32rem; margin: 0 auto; padding: 2rem 1rem; }
+  label { display: block; margin: 1rem 0; }
+  select, input[type=file] { display: block; width: 100%; font: inherit; margin-top: .25rem; padding: .5rem 0; }
+  button, #get { display: inline-block; font: inherit; padding: .75rem 1.25rem; border-radius: .5rem;
+    border: 0; background: #0b5cad; color: #fff; text-decoration: none; }
+  button:disabled { opacity: .6; }
+  #status { min-height: 3rem; margin: 1.5rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<h1>OCR a PDF</h1>
+<form id="form">
+  <label>PDF <input type="file" id="file" accept="application/pdf,.pdf" required></label>
+  <label>Language
+    <select id="lang">
+      <option value="eng+spa">English and Spanish</option>
+      <option value="eng">English</option>
+      <option value="spa">Spanish</option>
+    </select>
+  </label>
+  <label>Pages that already have text
+    <select id="mode">
+      <option value="skip">Leave them alone</option>
+      <option value="redo">Replace old OCR</option>
+      <option value="force">Read every page afresh, as a picture</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="straighten"> Turn and straighten crooked pages</label>
+  <button id="send">Send</button>
+</form>
+<p id="status" role="status"></p>
+<p><a id="get" hidden>Download</a></p>
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (text) => { $("status").textContent = text; };
+const time = (s) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+let watching = 0;
+
+// The job's id is in the address, so reloading or coming back later still works.
+async function watch(id) {
+  const turn = ++watching;
+  $("get").hidden = true;
+  while (turn === watching) {
+    let job;
+    try {
+      const reply = await fetch(`/jobs/${id}`);
+      if (reply.status === 404) return say(await reply.text());
+      job = await reply.json();
+    } catch { job = null; }  // asleep or offline: keep trying
+    if (turn !== watching) return;
+    if (job?.state === "waiting") say(`Waiting. ${job.ahead} in the queue, counting this one.`);
+    if (job?.state === "working") say(`Reading ${job.name.replace(/-ocr\.pdf$/, "")}: ${time(job.seconds)} so far. You can close this and come back to the same address.`);
+    if (job?.state === "failed") return say(`That didn't work.\n${job.error}`);
+    if (job?.state === "done") {
+      say(`Done in ${time(job.seconds)}. It's kept for a day.`);
+      $("get").href = `/jobs/${id}/pdf`;
+      $("get").hidden = false;
+      return;
+    }
+    await new Promise((next) => setTimeout(next, 3000));
+  }
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  const query = new URLSearchParams({ name: file.name, lang: $("lang").value, mode: $("mode").value });
+  if ($("straighten").checked) query.set("straighten", "1");
+  watching++;
+  $("get").hidden = true;
+  $("send").disabled = true;
+  say("Sending. Keep this open until it's sent.");
+  try {
+    const reply = await fetch(`/jobs?${query}`, { method: "POST", body: file });
+    if (!reply.ok) throw new Error(await reply.text());
+    location.hash = (await reply.json()).id;  // starts watch()
+  } catch (problem) {
+    say(`That didn't send.\n${problem.message}`);
+  }
+  $("send").disabled = false;
+});
+
+const resume = () => { if (location.hash.length > 1) watch(location.hash.slice(1)); };
+addEventListener("hashchange", resume);
+resume();
+</script>
+</html>

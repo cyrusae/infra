@@ -1,0 +1,27 @@
+---
+# No login, like GROBID: the name only works at home and on Tailscale, nothing is
+# listed, and a result can only be fetched with its long random id. Don't put this
+# on the Cloudflare tunnel as it is.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ocrmypdf
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+    - hosts:
+        - ocr.dawnfire.casa
+      secretName: ocrmypdf-tls
+  rules:
+    - host: ocr.dawnfire.casa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ocrmypdf
+                port:
+                  name: http
