@@ -69,8 +69,15 @@ Babbage crashed on December 27 while zotero-mcp's index was running at 2 cores. 
 is that kind of work: steady, and hours of it for a book. Half a core is what
 zotero-mcp has now. It's my guess at "gentle enough", not a measured limit.
 
-The pod isn't tied to Babbage. It prefers a node that isn't a control plane, so
-when a worker joins:
+## Which machine it runs on
+
+It needs CPU, no volume, and scratch space on whatever machine it's on: usually very
+little, about 20 MB a page while it reads a color scan. So it prefers a machine that
+is neither storage (Babbage, Turing) nor the kiosk (Gaius), going by the
+`dawnfire.casa/storage` and `dawnfire.casa/kiosk` labels in Ansible's `host_vars`. If
+there isn't one, it takes what there is, which today is Babbage.
+
+Pods don't move by themselves, so once Aida or Kabandha joins:
 
 ```sh
 kubectl -n ocrmypdf rollout restart deploy/ocrmypdf

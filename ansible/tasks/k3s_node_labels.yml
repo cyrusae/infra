@@ -6,6 +6,7 @@
 #   k3s_node_labels:
 #     topology.kubernetes.io/zone: desk      # desk or bedroom: which circuit
 #     dawnfire.casa/storage: "true"          # wired, always-on, holds Longhorn data
+#     dawnfire.casa/kiosk: "true"            # drives a screen (the [kiosk] group)
 #
 # Included by k3s_primary, k3s_secondary and k3s_agent after the node is Ready.
 # Runs kubectl on the primary, because only control-plane nodes have a kubeconfig.
@@ -24,6 +25,7 @@
 #   - dawnfire.casa/storage: the CNPG Clusters' nodeSelector, so Postgres never
 #     lands on a Wi-Fi laptop. Not Longhorn's create-default-disk label, which only
 #     matters at registration.
+#   - dawnfire.casa/kiosk, with storage: apps/ocrmypdf prefers nodes with neither.
 
 # YAML reads an unquoted true as a boolean, which would become the label value
 # "True", and Kubernetes compares label values exactly, so a nodeSelector on

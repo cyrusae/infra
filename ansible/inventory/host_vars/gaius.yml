@@ -3,6 +3,8 @@
 
 # Node labels (ansible/tasks/k3s_node_labels.yml), applied once Gaius joins
 # k3s. Quote every value. Bedroom circuit. Not a storage node: laptops hold no
-# Longhorn disk (Notion: Homelab > Storage).
+# Longhorn disk (Notion: Homelab > Storage). It drives the bedroom TV ([kiosk] in
+# hosts.ini), so work that could run anywhere prefers not to run here.
 k3s_node_labels:
   topology.kubernetes.io/zone: "bedroom"
+  dawnfire.casa/kiosk: "true"

@@ -20,16 +20,23 @@ spec:
       labels:
         app.kubernetes.io/name: ocrmypdf
     spec:
-      # Nothing here is tied to a node, so once a worker joins, prefer it to Babbage.
-      # Pods don't move by themselves: restart this one after a node joins.
+      # It only needs CPU and some scratch disk, so leave the storage nodes to things
+      # that need their drives, and the kiosk to its screen. A preference, not a rule:
+      # with only Babbage in the cluster, it runs there. The labels come from
+      # k3s_node_labels in ansible/inventory/host_vars. Pods don't move by
+      # themselves: restart this one after a node joins.
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               preference:
                 matchExpressions:
-                  - key: node-role.kubernetes.io/control-plane
-                    operator: DoesNotExist
+                  - key: dawnfire.casa/storage
+                    operator: NotIn
+                    values: ["true"]
+                  - key: dawnfire.casa/kiosk
+                    operator: NotIn
+                    values: ["true"]
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
