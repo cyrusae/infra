@@ -9,7 +9,8 @@ worth having there.
 | Pod | Has | Can reach |
 |---|---|---|
 | `dot-gateway` | Discord, Bluesky and GitHub credentials; her memory; her tools | DNS, web ports on the public internet, rtfc, the workbench |
-| `dot-workbench` | her shell, Python, Claude Code and its login | the gateway's tools and web proxy, nothing else, not even DNS |
+| `dot-workbench` | her shell, Python, Claude Code and its login | the gateway's tools and web proxy, and Blender. Nothing else, not even DNS |
+| `dot-blender`, off | Blender and a GPU, no passwords | nothing |
 
 The proxy lets the workbench open the sites in `web.allowed_sites` (`config.yaml` in
 the dot repo) and sites approved through rtfc.
@@ -27,6 +28,7 @@ into saying something.
 | `dot-obsidian` PVC | a copy of an Obsidian vault, and the login that downloads it |
 | `dot-workbench` PVC | her home folder and Claude Code's transcripts |
 | `dot-studio` PVC | pictures and video she has finished |
+| `dot-blender` Deployment and Service, `blender/` | renders her Blender scenes: "Blender" below |
 | `dot-studio` Service and Ingress | `studio.dawnfire.casa`, a gallery of them |
 | NetworkPolicies | the wall between the two pods, and around both |
 | `dot-logs-dump` CronJob and the `dot-dumps` PVC | a nightly copy of her logs |
@@ -203,6 +205,75 @@ Uncomment it in `kustomization.yaml`, set `replicas: 1` in `search.yaml`, merge,
 watch the first index: `kubectl -n dot logs deploy/dot-search -c indexer -f`. If the node
 has no Longhorn disk of its own the volume is reached over the network, which is fine.
 
+## Blender
+
+Off until a node other than Babbage offers a GPU. Turing is the one it's meant for. The
+Deployment refuses to run on Babbage: its GTX 1080 would do, but scenes are prepared on
+the CPU, and long heavy CPU work is what its fault doesn't take.
+
+She writes a scene as a Python script and sends it from her shell:
+
+```sh
+python /opt/blender/render.py scene.py texture.png -o out     # prints a job id, waits 10 minutes
+python /opt/blender/render.py --id 571f0a4b -o out            # picks it up later, in another turn too
+```
+
+The script runs in the `dot-blender` pod, one at a time, and what it leaves in `out/`
+comes back to the workbench. From there it's like anything else she makes: she looks at
+it, and `keep_piece` saves it to the gallery. Results wait for two days, or until ten
+newer renders have finished or the pod restarts.
+
+**If the GPU isn't usable, the render fails and says so.** Blender would otherwise use
+the CPU without a word.
+
+**What it adds to the risk:** her scripts talk to NVIDIA's driver on the node, so a hole
+in the driver would be a way out of the pod, onto the machine that will hold the
+backups. Keep that driver patched; `site.yml` is the only thing that updates it.
+
+### Switching it on
+
+1. **Check the driver.** On Turing, `nvidia-smi` should list the card, and
+   `ls /usr/share/nvidia/nvoptix.bin` should find the file OptiX needs. If k3s was
+   already running when the driver and toolkit went in, restart it (`k3s-agent`).
+2. **Give the GPU to the cluster.** In `ansible/inventory/host_vars/turing.yml`, add
+   `nvidia.com/gpu.present: "true"` to `k3s_node_labels` and run `site-k3s.yml`. Apply
+   `terraform/07-nvidia-gpu`. Then this should say 8, which is shares of the one card:
+
+   ```sh
+   kubectl get node turing -o jsonpath='{.status.allocatable.nvidia\.com/gpu}'
+   ```
+3. **Build the image**, from the infra repo. It takes about 600 MB in the registry and
+   2 GB on Turing, and only changes with Blender's version:
+
+   ```sh
+   docker buildx build --builder babbage --platform linux/amd64 \
+     -t registry.dawnfire.casa/dot-blender:5.2.6 --push apps/dot/blender
+   ```
+4. **Set `replicas: 1`** in `blender.yaml` and merge.
+5. **Try it without her:**
+
+   ```sh
+   kubectl -n dot exec -i deploy/dot-workbench -- sh -c 'cd /tmp && cat > t.py && python /opt/blender/render.py t.py' <<'EOF'
+   import bpy, os
+   s = bpy.context.scene
+   s.render.engine = "CYCLES"
+   s.render.filepath = os.path.abspath("out/cycles.png")
+   bpy.ops.render.render(write_still=True)
+   s.render.engine = "BLENDER_EEVEE"
+   s.render.filepath = os.path.abspath("out/eevee.png")
+   bpy.ops.render.render(write_still=True)
+   EOF
+   kubectl -n dot exec deploy/dot-blender -- sh -c 'head -1 /jobs/*/log'    # Rendering on OPTIX
+   ```
+
+   The first render is slow while OptiX compiles for the card. `CUDA` instead of `OPTIX`
+   works too, only slower.
+6. **Tell her about it:** a paragraph in `poc/prompt/env.md` in the dot repo.
+
+**A newer Blender:** change the version in `blender/Dockerfile`, build with that tag, and
+set it in `blender.yaml`. Each one is another 600 MB in the registry, so not every patch is worth it.
+5.2 is a long-term release, supported until July 2028.
+
 ## Approving her code changes
 
 She sends changes with `propose_change`. The card shows which files, warns if any of them
@@ -296,4 +367,6 @@ kubectl -n dot exec deploy/dot-gateway -c coordinator -- tar czf - -C /state/rep
 | Dot DMs "couldn't reach the workbench" | `kubectl -n dot get pods`; the workbench is down |
 | "I ran into an issue" on every message | `kubectl -n dot logs deploy/dot-gateway -c coordinator` |
 | rtfc cards say the tap wasn't delivered | the tap token differs between `dot-gateway` and `rtfc-tokens`, or a NetworkPolicy |
+| "The render pod isn't answering" | `dot-blender` is at 0 replicas, or Pending: no node but Babbage offers `nvidia.com/gpu` |
+| "Blender can't see a GPU" | the pod started without the card: `kubectl -n dot exec deploy/dot-blender -- nvidia-smi` |
 | her shell can't open an approved **page** | expected: the proxy only sees sites. `fetch_url` can |

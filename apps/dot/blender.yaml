@@ -1,0 +1,190 @@
+---
+# Blender on a GPU, for scenes Dot writes. She sends one from the workbench with
+# blender/render.py; blender/server.py runs them here one at a time.
+#
+# Her scenes are scripts and can do anything a script can, so this pod gets what the
+# workbench gets, less the login: no passwords, no internet, no DNS. It can't start a
+# connection to anything.
+#
+# NEVER ON BABBAGE, though it has a GPU. Scenes are prepared on the CPU, and long heavy
+# CPU work is what most likely set off its fault (apps/zotero-mcp/README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dot-blender
+  labels:
+    app.kubernetes.io/component: blender
+spec:
+  # 0 until another node offers a GPU: README.md, "Blender".
+  replicas: 0
+  # Only this pod knows about the renders it's holding.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dot-blender
+  template:
+    metadata:
+      labels:
+        app: dot-blender
+        app.kubernetes.io/name: dot
+        app.kubernetes.io/component: blender
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # From terraform/07-nvidia-gpu. Without it the container doesn't get the card.
+      runtimeClassName: nvidia
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: [babbage]
+      dnsPolicy: None
+      dnsConfig:
+        nameservers: ["127.0.0.1"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: blender
+          # Blender and nothing else, so it's tagged with Blender's version and stays out
+          # of Dot's releases: README.md, "Blender".
+          image: registry.dawnfire.casa/dot-blender:5.2.6
+          imagePullPolicy: IfNotPresent
+          env:
+            # "graphics" brings OptiX, which Cycles is fastest with, and EGL, which
+            # EEVEE needs.
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: compute,graphics,utility
+            # NVIDIA's EGL or an error. EEVEE would otherwise fall back to drawing on
+            # the CPU, at many seconds a frame.
+            - name: __EGL_VENDOR_LIBRARY_FILENAMES
+              value: /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+            # What OptiX compiles for the card, the first time it's used.
+            - name: OPTIX_CACHE_PATH
+              value: /cache/optix
+            - name: HOME
+              value: /cache
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet: &health
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: *health
+            periodSeconds: 10
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              # A scene that needs more takes the whole pod down, and the renders it
+              # was holding with it.
+              memory: 6Gi
+              # One share of the card, not all of it (time-slicing in 07-nvidia-gpu).
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+            - name: jobs
+              mountPath: /jobs
+            - name: cache
+              mountPath: /cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: app
+          configMap:
+            name: dot-blender
+        # Scenes and results until Dot fetches them. What she keeps goes to dot-studio.
+        - name: jobs
+          emptyDir:
+            sizeLimit: 20Gi
+        - name: cache
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 4Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dot-blender
+spec:
+  type: ClusterIP
+  selector:
+    app: dot-blender
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# In: the workbench. Out: nothing, from the namespace's default-deny.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: blender
+spec:
+  podSelector:
+    matchLabels:
+      app: dot-blender
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: dot-workbench
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+# The workbench's one other way out, added to those in networkpolicy.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workbench-to-blender
+spec:
+  podSelector:
+    matchLabels:
+      app: dot-workbench
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: dot-blender
+      ports:
+        - port: 8080
+          protocol: TCP

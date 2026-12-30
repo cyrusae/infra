@@ -1,5 +1,6 @@
 ---
-# Nothing in or out of this namespace except what the two policies below allow.
+# Nothing in or out of this namespace except what the policies below, search.yaml and
+# blender.yaml allow.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -8,8 +9,8 @@ spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
 ---
-# The workbench talks to the gateway and nothing else: no internet, no DNS, no
-# cluster, no home network. This is the wall around Dot's shell.
+# The workbench talks to the gateway, and to Blender (blender.yaml), and nothing else:
+# no internet, no DNS, no cluster, no home network. This is the wall around Dot's shell.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
