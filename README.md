@@ -131,6 +131,8 @@ clusters/
 ```bash
 infrastructure/
 ├── adopted-secrets/         # sealed Secrets for modules that are still in Terraform
+├── app-builds/              # turns a push to an app's repo into an image
+├── image-updates/           # commits that image's tag to this repo, which deploys it
 ├── buildkit/                # builds container images on the cluster
 ├── cnpg/                    # CloudNativePG, the operator that runs Postgres
 ├── coredns-custom/          # extra DNS rules for pods
@@ -138,6 +140,7 @@ infrastructure/
 ├── longhorn-ui/             # Longhorn's web UI, behind the tinyauth login
 ├── reloader/                # restarts a workload when its Secret or ConfigMap changes
 ├── sealed-secrets/          # decrypts the *.sealed.yaml files
+├── tekton/                  # Tekton, which runs the builds in app-builds
 └── tempo/                   # stores traces
 ```
 

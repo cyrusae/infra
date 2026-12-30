@@ -1,0 +1,4 @@
+# Downloaded release files: collapsed in diffs.
+infrastructure/tekton/pipelines.yaml linguist-generated
+infrastructure/tekton/triggers.yaml linguist-generated
+infrastructure/tekton/interceptors.yaml linguist-generated

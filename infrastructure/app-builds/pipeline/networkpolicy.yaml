@@ -1,0 +1,23 @@
+---
+# Anything that can reach the listener can start a build, so only Flux's
+# notification-controller may. (The commit must still be on the app's main
+# branch: task-build-image.yaml checks.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-flux-calls-in
+  namespace: app-builds
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+          podSelector:
+            matchLabels:
+              app: notification-controller
+      ports:
+        - port: 8080
+          protocol: TCP
