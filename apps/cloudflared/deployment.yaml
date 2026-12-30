@@ -1,0 +1,85 @@
+---
+# Connects out to Cloudflare and hands what comes back to Traefik. It has no
+# rules of its own: the hostnames, and the Access check on each, come from
+# terraform/cloudflare through the tunnel.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  annotations:
+    # The token is read once, at startup. Reloader restarts the pod when it changes.
+    secret.reloader.stakater.com/reload: cloudflared-token
+spec:
+  # Raise to 2 once there's a second node: each pod is a complete connection,
+  # and Cloudflare uses whichever is up.
+  replicas: 1
+  strategy:
+    # The new pod connects before the old one goes, so an update drops nothing.
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cloudflared
+    spec:
+      # Holds a credential and needs nothing from the cluster's API.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # It waits up to 30 s for open requests before stopping.
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cloudflared
+          image: docker.io/cloudflare/cloudflared:2026.12.2
+          imagePullPolicy: IfNotPresent
+          args:
+            - tunnel
+            - --no-autoupdate
+            - --metrics
+            - 0.0.0.0:2000
+            - run
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflared-token
+                  key: token
+          ports:
+            - name: metrics
+              containerPort: 2000
+              protocol: TCP
+          # Ready means at least one connection to Cloudflare is up.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: metrics
+            periodSeconds: 10
+          # Alive only means the process answers. Not /ready, as Cloudflare's own
+          # example has it: an internet outage would restart the pod over and
+          # over, and it reconnects by itself.
+          livenessProbe:
+            httpGet:
+              path: /healthcheck
+              port: metrics
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

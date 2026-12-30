@@ -1,0 +1,24 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cloudflared
+  namespace: flux-system
+spec:
+  # Suspended until the tunnel exists and its token is sealed: step 4 of
+  # terraform/cloudflare/README.md turns this to false.
+  suspend: true
+  # The SealedSecret CRD and controller come from here.
+  dependsOn:
+    - name: sealed-secrets
+  interval: 10m
+  path: ./apps/cloudflared
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # On, like tinyauth.yaml: everything here is Flux-made, and there's no volume
+  # to lose.
+  prune: true
+  # Ready means the tunnel is connected (the Deployment's readiness probe).
+  wait: true
+  timeout: 5m
