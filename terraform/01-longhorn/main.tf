@@ -52,12 +52,33 @@ resource "helm_release" "longhorn" {
     value = "false"
   }]
 
-  # Since 1.12.1 the chart ships internal NetworkPolicies
-  # (networkPolicies.restrictInternalTraffic, default true). k3s enforces
-  # NetworkPolicy, and K3s + Flannel is on Longhorn's validated list. If
-  # Prometheus ever scrapes longhorn-manager on :9500, add a scoped
-  # NetworkPolicy for it: see Longhorn's allow-prometheus-to-longhorn-manager
-  # example.
+  # Nested values, which are easier to read here than as set entries.
+  values = [yamlencode({
+    persistence = {
+      # The chart marks its own "longhorn" class (3 replicas) as the cluster
+      # default. longhorn-bulk is the default (02-storage-classes), so turn
+      # this off. Longhorn applies it by deleting and recreating the "longhorn"
+      # StorageClass; volumes that already exist aren't touched.
+      defaultClass = false
+    }
+
+    # Since 1.12.1 the chart ships internal NetworkPolicies
+    # (networkPolicies.restrictInternalTraffic, default true), and k3s enforces
+    # them, so only Longhorn's own pods can reach longhorn-manager. Port 9500
+    # serves both the metrics and Longhorn's API, so let in the Prometheus pods
+    # and nothing else. One entry with both selectors means "and"; two entries
+    # would mean "or". The scrape itself is set up in 08-prometheus-grafana.
+    networkPolicies = {
+      metricsScrapeSources = [{
+        namespaceSelector = {
+          matchLabels = { "kubernetes.io/metadata.name" = "monitoring" }
+        }
+        podSelector = {
+          matchLabels = { "app.kubernetes.io/name" = "prometheus" }
+        }
+      }]
+    }
+  })]
 
   # Node-level prerequisites (open-iscsi, nfs-client) are Ansible's job (layer1-base).
   # If those aren't present, Longhorn manager pods will fail to start — check node logs.

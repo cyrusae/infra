@@ -1,0 +1,128 @@
+---
+# roles/common/tasks/auto_updates.yml
+# What each node installs by itself between site.yml runs, what that may
+# restart, and how you hear about the reboots it leaves behind.
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags auto_updates --ask-vault-pass
+#
+# Who installs what:
+#   unattended-upgrades, daily   Ubuntu's security and ordinary fixes (here),
+#                                Tailscale (roles/tailscale),
+#                                Postgres minors (roles/postgres_state)
+#   you, through site.yml        the NVIDIA driver (blocked in roles/desktop)
+#                                and container toolkit
+#   you, by hand                 k3s (ops-k3s-upgrade.yml), Ubuntu releases,
+#                                Postgres majors
+
+- name: Install unattended-upgrades
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+  become: true
+
+# Ubuntu's own 50unattended-upgrades allows the release and -security pockets.
+# This adds -updates, where the ordinary bug fixes land. Within one release
+# those are fixes to the version you have, not new versions (a kernel is the
+# main exception, and it does nothing until a reboot). A new Ubuntu release
+# never arrives this way.
+#
+# apt merges these lists across apt.conf.d files, so this adds to Ubuntu's list
+# and leaves the blocklists for NVIDIA (51) and unversioned Postgres (53) alone.
+#
+# Check it on a node with:
+#   sudo unattended-upgrade --dry-run --debug 2>&1 | grep -iE 'allowed origins|blacklist'
+- name: Let unattended-upgrades install Ubuntu's ordinary fixes
+  ansible.builtin.copy:
+    content: |
+      // Managed by Ansible (roles/common).
+      Unattended-Upgrade::Allowed-Origins {
+          "${distro_id}:${distro_codename}-updates";
+      };
+      // Never reboot from here. Two nodes could go down at once, and nothing
+      // would move their pods first.
+      Unattended-Upgrade::Automatic-Reboot "false";
+      // Run daily. Ubuntu's default, set here so a node can't be without it.
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    dest: /etc/apt/apt.conf.d/54unattended-upgrades-updates
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+# From 24.04, Ubuntu's needrestart hook restarts services that still use a
+# library an update just replaced. That's wanted for most of them, Postgres and
+# iscsid included: a few seconds each, and Longhorn's iSCSI sessions stay
+# logged in while iscsid restarts.
+#
+# k3s is the exception. The binary is static, so a library update never applies
+# to it. But needrestart checks every process, containers included, and blames
+# a stale one on its parent. A container's parent runs under k3s's own unit, so
+# one stale file in one pod can restart k3s, and on Babbage that takes the
+# Kubernetes API down. 0 means "report it, don't restart it".
+- name: Create needrestart's drop-in directory
+  ansible.builtin.file:
+    path: /etc/needrestart/conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  register: common_needrestart_dir
+
+- name: Keep needrestart from restarting k3s
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (roles/common/tasks/auto_updates.yml has the reason).
+      $nrconf{override_rc}->{qr(^k3s(-agent)?\.service$)} = 0;
+    dest: /etc/needrestart/conf.d/50-k3s.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  # A dry run doesn't create the directory, so the copy would fail.
+  when: not (ansible_check_mode and common_needrestart_dir is changed)
+
+# Tells Prometheus when a node is waiting for a reboot. A small script writes
+# the answer to a file every 15 minutes, and node-exporter publishes whatever
+# is in that folder. The alert is NodeRebootRequired in
+# terraform/08-prometheus-grafana/node-updates.tf, which also has the folder's
+# path: keep the two the same.
+- name: Create the folder node-exporter reads
+  ansible.builtin.file:
+    path: /var/lib/node_exporter/textfile_collector
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Install the reboot check
+  ansible.builtin.copy:
+    src: reboot-required-metrics
+    dest: /usr/local/sbin/reboot-required-metrics
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Install the reboot check's units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - reboot-required-metrics.service
+    - reboot-required-metrics.timer
+  become: true
+  notify: Restart the reboot check timer
+
+- name: Run the reboot check every 15 minutes
+  ansible.builtin.systemd:
+    name: reboot-required-metrics.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+  when: not ansible_check_mode

@@ -1,0 +1,13 @@
+# Managed by Ansible (roles/tailscale).
+[Unit]
+Description=Restart Tailscale if it's up but stuck offline
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tailscale-watchdog
+TimeoutStartSec=5min
+# /run/tailscale-watchdog counts the checks, so it has to outlive each run.
+RuntimeDirectory=tailscale-watchdog
+RuntimeDirectoryPreserve=yes
+# Drops systemd's "started" and "finished" lines, which would come every minute.
+LogLevelMax=notice

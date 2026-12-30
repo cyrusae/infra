@@ -88,12 +88,40 @@ scripts/drift-check.py site.yml site-k3s.yml --limit babbage
 
 The lists are in `roles/common/tasks/main.yml`. In short:
 
-- **apt:** zsh and its add-ons, fzf, git, curl, wget, chrony, mosh, ripgrep, fd, bat, btop, ncdu, glances, jq, tmux, neovim, stow, build tools, unattended-upgrades (security patches between runs), and what Longhorn needs (open-iscsi, nfs-common). It also upgrades every installed package, unless `common_apt_upgrade` is false.
+- **apt:** zsh and its add-ons, fzf, git, curl, wget, chrony, mosh, ripgrep, fd, bat, btop, ncdu, glances, jq, tmux, neovim, stow, build tools, unattended-upgrades (see [below](#updates-between-runs)), and what Longhorn needs (open-iscsi, nfs-common). It also upgrades every installed package, unless `common_apt_upgrade` is false.
 - **NVIDIA:** the container toolkit on every node; the driver on desktops (`roles/desktop`).
 - **GitHub releases:** yq, lazygit, tealdeer (tldr)
 - **cargo (via rustup):** eza, zoxide, lf, zellij, yame
 - **install scripts:** starship, uv
 - **dotfiles:** clones the repo and runs stow for each name in `stow_packages`
+
+## Updates between runs
+
+Each node patches itself once a day, so the ordinary part of an apt list never needs you:
+
+| What | Who installs it | Set in |
+| --- | --- | --- |
+| Ubuntu's security and ordinary fixes, kernels included | the node, daily | `roles/common/tasks/auto_updates.yml` |
+| Tailscale | the node, daily | `roles/tailscale` |
+| Postgres minor versions (Babbage) | the node, daily | `roles/postgres_state` |
+| NVIDIA driver and container toolkit | you, with `site.yml` | `roles/desktop` blocks the driver from the daily run |
+| k3s, a new Ubuntu release, a Postgres major | you, on purpose | `ops-k3s-upgrade.yml`; the others by hand |
+
+- **Restarts:** after a library update, Ubuntu restarts the services that use it, for a few seconds each. k3s is excluded, because a restart on Babbage takes the Kubernetes API down.
+- **Reboots:** the daily run never reboots a node, so a new kernel waits for one (`ops-reboot.yml`). After 3 days of waiting, the `NodeRebootRequired` alert says so in Discord (`terraform/08-prometheus-grafana`).
+
+Just this part, on every node:
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags auto_updates --ask-vault-pass
+```
+
+What a node would install tonight, and what it did last time:
+
+```bash
+sudo unattended-upgrade --dry-run --debug
+less /var/log/unattended-upgrades/unattended-upgrades.log
+```
 
 ## Storage drives
 
@@ -196,6 +224,31 @@ sudo mount -a    # mounts everything in fstab -- if this errors, fix fstab befor
 ```
 
 Using UUID in fstab rather than the device name (`/dev/sdb`) is important — device names can change if drives are added or the boot order changes. UUID is stable.
+
+## When Tailscale gets stuck
+
+Tailscale can stay offline after the internet comes back, with its service still running, so systemd sees nothing wrong. `roles/tailscale` installs a check that runs every minute and restarts it. It waits until all of these hold:
+
+- Tailscale has been offline for 3 checks in a row.
+- Tailscale's server answered the node at each of those checks. During an internet outage it does nothing, and afterwards Tailscale gets a few minutes to reconnect by itself.
+- The last restart was at least 15 minutes ago.
+
+A restart can't fix an expired key. For that, the `TailscaleNeedsLogin` alert goes to Discord (`terraform/08-prometheus-grafana`).
+
+What it did on a node, and what Tailscale was doing just before each restart (the last 10 are kept):
+
+```bash
+journalctl -u tailscale-watchdog
+ls /var/log/tailscale-watchdog
+```
+
+To pause it on a node until the next `site.yml` run, `sudo systemctl disable --now tailscale-watchdog.timer`.
+
+Just this role, on every node:
+
+```bash
+ansible-playbook -i inventory/hosts.ini site.yml --tags tailscale --ask-vault-pass
+```
 
 ## site-k3s.yml — Layer 2 K3s Bootstrap
 

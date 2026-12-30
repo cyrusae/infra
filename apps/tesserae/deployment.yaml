@@ -47,7 +47,7 @@ spec:
           # Someone else's software: github.com/dmellok/tesserae (AGPL-3.0).
           # It releases every day or two; Renovate offers the newest once a week
           # (rule in renovate.json).
-          image: ghcr.io/dmellok/tesserae:0.580.0
+          image: ghcr.io/dmellok/tesserae:0.582.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

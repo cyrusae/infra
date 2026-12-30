@@ -10,6 +10,7 @@ resources:
   - namespace.yaml
   - database.yaml
   - backup.yaml
+  - captures.yaml
   - monitoring.yaml
   - networkpolicy.yaml
   # Sealed on Ariel (see README.md).
@@ -25,7 +26,7 @@ components:
 
 images:
   - name: registry.dawnfire.casa/belt
-    newTag: "91d902f"
+    newTag: "3707e05"
 
 labels:
   - includeSelectors: false

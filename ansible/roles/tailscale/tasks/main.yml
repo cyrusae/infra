@@ -196,3 +196,6 @@
     - (tailscale_routes_now != tailscale_routes_wanted)
       or (tailscale_accepts_routes | bool)
       or (tailscale_uses_dns | bool)
+
+- name: Restart Tailscale when it's stuck offline
+  ansible.builtin.import_tasks: watchdog.yml

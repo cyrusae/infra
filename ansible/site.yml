@@ -117,9 +117,14 @@
 # After a node starts advertising, approve its routes in the Tailscale admin console:
 #   https://login.tailscale.com/admin/machines
 #   Machines -> ... -> Edit route settings
+#
+# Also restarts Tailscale by itself when it's stuck offline (watchdog.yml).
+# Just this play:
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags tailscale --ask-vault-pass
 # -------------------------------------------------------
 - name: Tailscale
   hosts: homelab_nodes
+  tags: tailscale
 
   roles:
     - tailscale
