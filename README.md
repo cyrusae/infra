@@ -51,6 +51,7 @@ ansible/
     ├── network/                # stable DHCP identity, public DNS
     ├── display/                # auto-login user for the attached screen
     ├── tailscale/              # joins the tailnet; subnet routes and exit node where set
+    ├── rex/                    # Rex terminal server, on the tailnet as rex-<node>
     │
     │   # ── site.yml: some nodes ─────────────────────────────────
     ├── laptop/                 # no sleep, ignore the lid, Wi-Fi off once wired

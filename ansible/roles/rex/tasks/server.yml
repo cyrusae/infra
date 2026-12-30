@@ -1,0 +1,81 @@
+---
+# roles/rex/tasks/server.yml
+# The personal Rex server: runs as the login user from that user's own systemd,
+# so none of this needs root apart from lingering. The package brings the units
+# (/usr/lib/systemd/user/rex.socket and rex.service, whose comments are the best
+# documentation there is) and leaves them off. It also has system-wide units
+# with the same names, for several people sharing one server; those stay off.
+
+# Without this, systemd stops the user's services, and every Rex session with
+# them, when the last SSH session closes. It also starts them at boot.
+- name: Keep the login user's services running after logout
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ ansible_user }}"
+    creates: "/var/lib/systemd/linger/{{ ansible_user }}"
+  become: true
+
+- name: Set up and start the login user's Rex server
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
+  # A dry run on a node without Rex has no units to look at yet.
+  when: not (ansible_check_mode and rex_package is changed)
+  block:
+    # Both, socket first. The socket makes every rex command reach this server
+    # instead of starting a short-lived one of its own. The service on top
+    # starts the server at boot: with the socket alone it waits for a first
+    # local connection, and until then the node is missing from the tailnet.
+    - name: Start the Rex server now and at boot
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        scope: user
+        enabled: true
+        state: started
+      loop:
+        - rex.socket
+        - rex.service
+
+    - name: Join the tailnet
+      ansible.builtin.include_tasks:
+        file: tailscale.yml
+        apply:
+          tags: rex
+      when: rex_tailscale | bool
+
+    # `rex server tailscale on` (tailscale.yml) lasts until the server stops.
+    # This makes later starts join again, using the login Rex kept. It comes
+    # after signing in because Rex ignores a key once its Tailscale is on.
+    #
+    # Changing a unit's options this way is what the unit's comments say to do.
+    # It isn't restarted here, since that ends every program running in Rex.
+    - name: Create the folder for Rex's start options
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/rex.service.d"
+        state: directory
+        mode: "0755"
+      when: rex_tailscale | bool
+
+    - name: Start Rex with Tailscale from now on
+      ansible.builtin.copy:
+        content: |
+          # Managed by Ansible (roles/rex). The first ExecStart= clears the
+          # packaged command; the second is that command plus the Tailscale options.
+          [Service]
+          ExecStart=
+          ExecStart=/usr/bin/rex server run --log-format text --tailscale --tailscale-hostname {{ rex_tailscale_hostname }}
+        dest: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/rex.service.d/tailscale.conf"
+        mode: "0644"
+      when: rex_tailscale | bool
+      register: rex_start_options
+
+    - name: Start Rex without Tailscale from now on
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/rex.service.d/tailscale.conf"
+        state: absent
+      when: not (rex_tailscale | bool)
+      register: rex_start_options_removed
+
+    - name: Have systemd read Rex's new start options
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+      when: rex_start_options is changed or rex_start_options_removed is changed

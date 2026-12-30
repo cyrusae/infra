@@ -130,6 +130,18 @@
     - tailscale
 
 # -------------------------------------------------------
+# All nodes: Rex, the terminal server the iPhone and Mac apps connect to.
+# Each node's Rex joins the tailnet as its own device, rex-<node>. Just this play:
+#   ansible-playbook -i inventory/hosts.ini site.yml --tags rex --ask-vault-pass
+# -------------------------------------------------------
+- name: Rex
+  hosts: homelab_nodes
+  tags: rex
+
+  roles:
+    - rex
+
+# -------------------------------------------------------
 # Babbage only: PostgreSQL for Terraform remote state
 # Runs outside K8s intentionally — survives cluster rebuilds.
 # -------------------------------------------------------
