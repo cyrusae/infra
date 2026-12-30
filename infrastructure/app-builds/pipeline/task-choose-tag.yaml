@@ -31,6 +31,9 @@ spec:
           value: $(params.commit)
         - name: DOCKER_CONFIG
           value: /registry-login
+        # busybox has no list of trusted certificate authorities; crane's image does.
+        - name: SSL_CERT_FILE
+          value: /crane/etc/ssl/certs/ca-certificates.crt
       computeResources:
         requests:
           cpu: 50m
@@ -49,8 +52,14 @@ spec:
         set -eu
         export PATH="$PATH:/crane/ko-app"
         short=$(printf %.7s "$COMMIT")
-        # On its own line, so a registry that can't be read fails the step.
-        tags=$(crane ls "$IMAGE")
+        # A registry that can't be read fails the step. One that has never seen
+        # this app (NAME_UNKNOWN) just has no tags yet.
+        if ! tags=$(crane ls "$IMAGE" 2>&1); then
+          case "$tags" in
+            *NAME_UNKNOWN*) tags="" ;;
+            *) printf '%s\n' "$tags" >&2; exit 1 ;;
+          esac
+        fi
         found=$(printf '%s\n' "$tags" | grep -E "^[0-9]{8}-[0-9]{6}-$short\$" | sort | tail -n 1 || true)
         if [ -n "$found" ]; then
           echo "$short is already in the registry as $found"
