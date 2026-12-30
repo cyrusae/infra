@@ -52,15 +52,17 @@ From `database.yaml`, CNPG makes the rest:
 
 ### Releasing
 
-From a clean checkout of the belt commit to release:
+Merge to `main` in the belt repo. Tekton builds it and Flux deploys it a few minutes later (`infrastructure/app-builds`, `infrastructure/image-updates`, which also say how to roll back). A push that only touches docs releases nothing.
+
+A release restarts belt, so it waits while a run is sending and goes out once belt has been quiet for five minutes. To release anyway, or to stop releases until you say so:
 
 ```sh
-TAG=$(git rev-parse --short HEAD)
-docker buildx build --builder babbage --platform linux/amd64 \
-  -t registry.dawnfire.casa/belt:$TAG --push .
+flux resume image policy belt     # release now, even during a run
+flux suspend image update belt    # no releases until you resume
+flux resume image update belt     # moves to the newest image right away
 ```
 
-Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod applies any new migrations before the service starts; if one fails, belt stays down until you set the old tag back or release a fix, because the old pod has already stopped.
+The new pod applies any new migrations before the service starts; if one fails, belt stays down until you roll back or release a fix, because the old pod has already stopped.
 
 ### Secrets
 

@@ -10,7 +10,7 @@ In this file "I" is Claude, who wrote it, and "you" is Cyrus.
 
 | File | What it is |
 |---|---|
-| `<app>.yaml` | three objects per app: `ImageRepository` lists the tags, `ImagePolicy` picks the newest, `ImageUpdateAutomation` commits it |
+| `<app>.yaml` | three objects per app: `ImageRepository` lists the tags, `ImagePolicy` picks the newest, `ImageUpdateAutomation` commits it. belt's also holds its releases during a run (below) |
 | `kustomization.yaml` | the on/off list |
 | `monitoring.yaml` | the `AutomaticDeploysStuck` alert |
 | `registry-login.sealed.yaml` | the registry login, sealed by you |
@@ -47,7 +47,23 @@ flux suspend image update belt     # images still build; production stays where 
 flux resume image update belt      # moves to the newest image right away
 ```
 
-The pause holds until you resume, through reconciles and reboots. Good before a long belt run: a deploy restarts belt and interrupts a run that is sending one request at a time.
+The pause holds until you resume, through reconciles and reboots.
+
+## belt waits for its own runs
+
+A deploy restarts belt, which interrupts a run that is sending. So belt's releases wait by themselves, with nothing to remember: a small pod, `hold-belt`, asks Prometheus every minute whether belt is sending (`belt_runs_sending`) and suspends belt's `ImagePolicy` while it is. The newest image goes out once belt has sent nothing for five minutes.
+
+```sh
+kubectl -n flux-system logs deploy/hold-belt       # when it held and let go
+flux resume image policy belt                      # release now, run or no run
+```
+
+- **It's separate from your own pause.** `flux suspend image update belt` still holds until you resume, whatever belt is doing.
+- **During a hold, a tag you set by hand is put back.** Flux still enforces the tag it picked before the run. Pause first, or use the second command above.
+- **If belt or its metrics are down, releases go out**, so that a fix can reach a broken belt. If Prometheus itself doesn't answer, the hold stays as it was.
+- **It takes a minute or two to notice a run.** One that starts while a release is already going out is still interrupted.
+- **Only releases wait.** A changed secret or a node reboot still restarts belt.
+- Batches at a provider don't hold anything: they carry on there while belt restarts.
 
 ## Rolling back
 
