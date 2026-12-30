@@ -47,7 +47,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         # Bring the schema up to date before the service starts. Migrations
-        # only add; a failed one leaves the old pod serving.
+        # only add. If one fails, belt stays down: the old pod is already gone.
         - name: migrate
           image: registry.dawnfire.casa/belt
           command: ["python", "-m", "belt.db"]

@@ -23,15 +23,9 @@ PDFs come from the Zotero Web API (Zotero file sync is on), so no storage mount.
 
 ## Releasing a new version
 
-From the xteiro repo, on Ariel:
-
-```sh
-TAG=$(git rev-parse --short HEAD)
-docker buildx build --builder babbage --platform linux/amd64 \
-  -t registry.dawnfire.casa/xteiro:$TAG --push .
-```
-
-Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. If the release
+Merge to `main` in the xteiro repo. Tekton builds it and Flux deploys it a few
+minutes later (`infrastructure/app-builds`, `infrastructure/image-updates`,
+which also say how to pause that or roll back). If the release
 bumps xteiro's `BUILDER_VERSION`, the next pull rebuilds every book; see the
 xteiro README "Upgrading" for the device side.
 

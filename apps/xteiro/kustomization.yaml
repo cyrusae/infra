@@ -29,4 +29,6 @@ labels:
 
 images:
   - name: registry.dawnfire.casa/xteiro
-    newTag: "a4cf93c"
+    # Flux writes this line once the app is switched on in
+    # infrastructure/image-updates. Keep the marker at the end of it.
+    newTag: "a4cf93c" # {"$imagepolicy": "flux-system:xteiro:tag"}

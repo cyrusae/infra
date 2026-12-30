@@ -1,0 +1,21 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: image-updates
+  namespace: flux-system
+spec:
+  interval: 10m
+  # Merged together with the image controllers, this fails until their types
+  # exist, so try again soon.
+  retryInterval: 1m
+  path: ./infrastructure/image-updates
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # On, so that commenting an app out of the list stops its deploys.
+  prune: true
+  # Not waiting: an ImagePolicy isn't ready until its app has a first image from
+  # Tekton, and that isn't a fault here.
+  wait: false
+  timeout: 2m

@@ -60,7 +60,7 @@ docker buildx build --builder babbage --platform linux/amd64 \
   -t registry.dawnfire.casa/belt:$TAG --push .
 ```
 
-Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod applies any new migrations before the service starts; if one fails, the old pod keeps serving.
+Then set `newTag` in `kustomization.yaml` to `$TAG` and merge. The new pod applies any new migrations before the service starts; if one fails, belt stays down until you set the old tag back or release a fix, because the old pod has already stopped.
 
 ### Secrets
 
