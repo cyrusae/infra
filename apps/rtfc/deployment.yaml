@@ -35,8 +35,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: rtfc
-          # Built from the rtfc repo with the babbage buildx builder;
-          # tag = rtfc commit. Bump newTag in kustomization.yaml.
+          # Tekton builds it from rtfc's main, and Flux writes the tag into
+          # kustomization.yaml (README.md, "Releasing a new version").
           image: registry.dawnfire.casa/rtfc
           imagePullPolicy: IfNotPresent
           env:

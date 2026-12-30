@@ -10,5 +10,5 @@ resources:
   - registry-login.sealed.yaml
   - monitoring.yaml
   - xteiro.yaml
-  # - rtfc.yaml
+  - rtfc.yaml
   - belt.yaml
