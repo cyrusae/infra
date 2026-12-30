@@ -1,9 +1,6 @@
----
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
 namespace: rtfc
-
 resources:
   - namespace.yaml
   - networkpolicy.yaml
@@ -13,19 +10,16 @@ resources:
   - deployment.yaml
   - service.yaml
   - prometheusrule.yaml
-
 # OTLP endpoint and friends, as the otel-env ConfigMap (see its README).
 components:
   - ../../components/otel
-
 labels:
   - includeSelectors: false
     pairs:
       app.kubernetes.io/name: rtfc
       app.kubernetes.io/managed-by: flux
-
 images:
   - name: registry.dawnfire.casa/rtfc
     # Flux writes this line once the app is switched on in
     # infrastructure/image-updates. Keep the marker at the end of it.
-    newTag: "86c15c8" # {"$imagepolicy": "flux-system:rtfc:tag"}
+    newTag: "20261230-161241-826e7c5" # {"$imagepolicy": "flux-system:rtfc:tag"}
