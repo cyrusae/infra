@@ -1,0 +1,42 @@
+# Builds, tests and asks about one commit by hand: after a run that failed for a
+# reason outside the code, if a push was missed, or to get a new card. Flux doesn't
+# apply this file. From the infra repo root, with Dot's repo checked out beside it:
+#
+#   git -C ../dot fetch origin
+#   sed "s/COMMIT/$(git -C ../dot rev-parse origin/main)/" \
+#     infrastructure/app-builds/dot/manual-run.yaml | kubectl create -f -
+#
+# Images that exist aren't built again, but they are tested and asked about again.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: dot-
+  namespace: app-builds
+  labels:
+    dawnfire.casa/app: dot
+spec:
+  pipelineRef:
+    name: release-dot
+  params:
+    - name: commit
+      value: COMMIT
+  timeouts:
+    pipeline: 50m
+    tasks: 45m
+    finally: 5m
+  taskRunTemplate:
+    podTemplate:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+  # Only the build may talk to the cluster, and only to reach BuildKit.
+  taskRunSpecs:
+    - pipelineTaskName: build
+      serviceAccountName: image-builder
+      podTemplate:
+        automountServiceAccountToken: true

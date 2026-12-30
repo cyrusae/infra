@@ -17,7 +17,9 @@ spec:
           params:
             # Flux also reports when it recovers from an error. That isn't a push.
             - name: filter
-              value: body.involvedObject.kind == 'GitRepository' && body.reason == 'NewArtifact'
+              value: >-
+                body.involvedObject.kind == 'GitRepository' && body.reason == 'NewArtifact'
+                && body.involvedObject.name != 'dot'
             # Flux writes a revision as main@sha1:<commit>.
             - name: overlays
               value:
@@ -31,6 +33,25 @@ spec:
           value: $(extensions.commit)
       template:
         ref: release-image
+    # Dot has a pipeline of her own, which asks before anything goes live (../dot).
+    - name: new-dot-commit
+      interceptors:
+        - ref:
+            name: cel
+          params:
+            - name: filter
+              value: >-
+                body.involvedObject.kind == 'GitRepository' && body.reason == 'NewArtifact'
+                && body.involvedObject.name == 'dot'
+            - name: overlays
+              value:
+                - key: commit
+                  expression: body.metadata.revision.split(':')[1]
+      bindings:
+        - name: commit
+          value: $(extensions.commit)
+      template:
+        ref: release-dot
   resources:
     kubernetesResource:
       serviceType: ClusterIP

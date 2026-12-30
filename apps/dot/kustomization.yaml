@@ -33,11 +33,13 @@ labels:
       app.kubernetes.io/managed-by: flux
 
 images:
+  # Flux writes these once a version is approved on Discord
+  # (infrastructure/app-builds/dot). Keep the marker at the end of each line.
   - name: registry.dawnfire.casa/dot-gateway
-    newTag: "4014cc1"
+    newTag: "4014cc1" # {"$imagepolicy": "flux-system:dot:tag"}
   - name: registry.dawnfire.casa/dot-obsidian
-    newTag: "4014cc1"
+    newTag: "4014cc1" # {"$imagepolicy": "flux-system:dot:tag"}
   - name: registry.dawnfire.casa/dot-search
-    newTag: "4014cc1"
+    newTag: "4014cc1" # {"$imagepolicy": "flux-system:dot:tag"}
   - name: registry.dawnfire.casa/dot-workbench
-    newTag: "4014cc1"
+    newTag: "4014cc1" # {"$imagepolicy": "flux-system:dot:tag"}

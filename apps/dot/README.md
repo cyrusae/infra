@@ -47,6 +47,10 @@ into saying something.
 
 ## Releasing a new version
 
+**Once her builds are switched on** (`infrastructure/app-builds/dot`), merging to the dot
+repo's `main` builds and tests a new version and asks you on Discord whether to release
+it. The steps below are for doing it by hand, and for the first start.
+
 From `poc/` in the dot repo, on Ariel:
 
 ```sh

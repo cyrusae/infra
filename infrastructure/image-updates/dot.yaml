@@ -1,0 +1,66 @@
+---
+# Reads the list of versions of Dot that were approved on Discord. The list holds
+# copies of approved gateway images, and only their tags matter: release-gate adds one
+# when Cyrus taps Release (infrastructure/app-builds/dot). It isn't what Tekton built.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: dot
+  namespace: flux-system
+spec:
+  interval: 1m
+  image: registry.dawnfire.casa/dot-release
+  secretRef:
+    name: registry-login
+---
+# Picks the newest approved one, by the time in its tag: 20261228-111327-91d902f.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: dot
+  namespace: flux-system
+  labels:
+    dawnfire.casa/app: dot
+spec:
+  imageRepositoryRef:
+    name: dot
+  filterTags:
+    pattern: '^(?P<built>[0-9]{8}-[0-9]{6})-[0-9a-f]{7}$'
+    extract: $built
+  policy:
+    alphabetical:
+      order: asc
+---
+# Writes that tag into apps/dot/kustomization.yaml, on all four lines with the
+# $imagepolicy marker, and pushes the commit to main. Flux then deploys it like
+# any other change. Pause it with: flux suspend image update dot
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: dot
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  policySelector:
+    matchLabels:
+      dawnfire.casa/app: dot
+  update:
+    path: ./apps/dot
+    strategy: Setters
+  git:
+    checkout:
+      ref:
+        branch: main
+    push:
+      branch: main
+    commit:
+      author:
+        name: Flux
+        email: flux@dawnfire.casa
+      messageTemplate: |
+        dot: {{ with index .Changed.Changes 0 }}{{ .OldValue }} -> {{ .NewValue }}{{ end }}
+
+        Approved by Cyrus on Discord. Written by Flux (infrastructure/image-updates/dot.yaml).

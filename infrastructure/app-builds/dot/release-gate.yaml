@@ -1,0 +1,150 @@
+---
+# Posts the "new version of Dot" card and acts on the answer: release_gate.py.
+# Losing it loses nothing. Cards already posted keep working once it's back.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-gate
+  namespace: app-builds
+  annotations:
+    # The tokens are read at startup.
+    reloader.stakater.com/auto: "true"
+spec:
+  # One, so that two taps can't be handled at once.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: release-gate
+  template:
+    metadata:
+      labels:
+        app: release-gate
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: release-gate
+          image: python:3.12-slim
+          command: ["python", "-u", "/app/release_gate.py"]
+          env:
+            - name: PATH
+              value: /usr/local/bin:/usr/bin:/bin:/crane/ko-app
+            - name: HOME
+              value: /tmp
+            - name: DOCKER_CONFIG
+              value: /registry-login
+            - name: RTFC_URL
+              value: http://rtfc.rtfc.svc:8000
+          envFrom:
+            - secretRef:
+                name: release-gate-tokens
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet: &health
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 30
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: script
+              mountPath: /app
+              readOnly: true
+            - name: registry-login
+              mountPath: /registry-login
+              readOnly: true
+            - name: crane
+              mountPath: /crane
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: script
+          configMap:
+            name: release-gate
+        - name: registry-login
+          secret:
+            secretName: registry-login
+            items:
+              - key: .dockerconfigjson
+                path: config.json
+        - name: crane
+          image:
+            reference: gcr.io/go-containerregistry/crane:v0.22.1
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: release-gate
+  namespace: app-builds
+spec:
+  selector:
+    app: release-gate
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+# In: rtfc with taps, and the pipeline's asking step with new versions. Not the test
+# step, which runs Dot's code and could otherwise write its own card.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: release-gate
+  namespace: app-builds
+spec:
+  podSelector:
+    matchLabels:
+      app: release-gate
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: rtfc
+        - podSelector:
+            matchLabels:
+              tekton.dev/pipelineTask: ask
+              dawnfire.casa/app: dot
+      ports:
+        - port: 8000
+          protocol: TCP
+---
+# Dot's tests need no network, so they get none.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dot-tests-offline
+  namespace: app-builds
+spec:
+  podSelector:
+    matchLabels:
+      tekton.dev/pipelineTask: test
+      dawnfire.casa/app: dot
+  policyTypes: ["Egress"]
+  egress: []
