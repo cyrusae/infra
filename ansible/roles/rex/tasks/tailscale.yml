@@ -1,6 +1,6 @@
 ---
 # roles/rex/tasks/tailscale.yml
-# Joins the node's Rex to the tailnet as rex_tailscale_hostname.
+# Signs the node's Rex in to the tailnet as rex_tailscale_hostname.
 # Included from server.yml, which sets XDG_RUNTIME_DIR.
 
 - name: Check whether Rex is signed in to the tailnet
@@ -63,22 +63,3 @@
     - >-
       (((rex_signed_in.stdout | default('{}', true) | from_json).tailscale | default({}, true)).state
       | default('disabled', true)) in ['disabled', 'needs_login', 'starting']
-
-# `tailscale on` lasts until the server stops. These start flags make every
-# later start join again, using the login Rex kept.
-- name: Start Rex with Tailscale from now on
-  ansible.builtin.command: >-
-    /usr/bin/rex server install --
-    --tailscale --tailscale-hostname {{ rex_tailscale_hostname }}
-  changed_when: true
-  when: >-
-    '/usr/bin/rex' not in rex_exec_start.stdout
-    or ('--tailscale-hostname ' ~ rex_tailscale_hostname) not in rex_exec_start.stdout
-
-# rex.socket only starts the server when something connects on the node itself,
-# so after a reboot the device would stay offline until someone used SSH. This
-# starts the server at boot instead.
-- name: Start Rex at boot, not on first use  # noqa: command-instead-of-module
-  ansible.builtin.command:
-    cmd: systemctl --user add-wants default.target rex.service
-    creates: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/default.target.wants/rex.service"

@@ -104,7 +104,7 @@ Each node patches itself once a day, so the ordinary part of an apt list never n
 | --- | --- | --- |
 | Ubuntu's security and ordinary fixes, kernels included | the node, daily | `roles/common/tasks/auto_updates.yml` |
 | Tailscale | the node, daily | `roles/tailscale` |
-| Rex | the node, daily; a server that's running switches when it next stops | `roles/rex` |
+| Rex | the node, daily; a running server keeps its version until it restarts | `roles/rex` |
 | Postgres minor versions (Babbage) | the node, daily | `roles/postgres_state` |
 | NVIDIA driver and container toolkit | you, with `site.yml` | `roles/desktop` blocks the driver from the daily run |
 | k3s, a new Ubuntu release, a Postgres major | you, on purpose | `ops-k3s-upgrade.yml`; the others by hand |
@@ -137,7 +137,13 @@ Every node runs a [Rex](https://www.superlogical.com/rex/docs/linux/installation
 ansible-playbook -i inventory/hosts.ini site.yml --tags rex --ask-vault-pass
 ```
 
-After an upgrade, `rex server status` can show an older version than `rex version`. `rex server stop` moves it to the new one, and ends every program running in Rex.
+Ansible never restarts Rex, because that ends every program running in it. A new version, or a changed start option, waits for the next reboot or for:
+
+```bash
+systemctl --user daemon-reload && systemctl --user restart rex.service
+```
+
+The comments in the packaged units explain the rest: `systemctl --user cat rex.socket rex.service`.
 
 ## Storage drives
 

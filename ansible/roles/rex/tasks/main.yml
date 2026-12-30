@@ -93,6 +93,7 @@
     update_cache: true
   become: true
   when: not (ansible_check_mode and rex_apt_source is changed)
+  register: rex_package
 
 # -------------------------------------------------------
 # Server
@@ -104,3 +105,4 @@
     apply:
       tags: rex
   tags: rex
+  when: rex_package is not skipped
