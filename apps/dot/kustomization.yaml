@@ -34,10 +34,10 @@ labels:
 
 images:
   - name: registry.dawnfire.casa/dot-gateway
-    newTag: "5eb416c"
+    newTag: "4014cc1"
   - name: registry.dawnfire.casa/dot-obsidian
-    newTag: "5eb416c"
+    newTag: "4014cc1"
   - name: registry.dawnfire.casa/dot-search
-    newTag: "5eb416c"
+    newTag: "4014cc1"
   - name: registry.dawnfire.casa/dot-workbench
-    newTag: "5eb416c"
+    newTag: "4014cc1"
