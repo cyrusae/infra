@@ -28,7 +28,7 @@ images:
   - name: registry.dawnfire.casa/belt
     # Flux writes this line once the app is switched on in
     # infrastructure/image-updates. Keep the marker at the end of it.
-    newTag: "3707e05" # {"$imagepolicy": "flux-system:belt:tag"}
+    newTag: "20261230-101942-ca0666b" # {"$imagepolicy": "flux-system:belt:tag"}
 
 labels:
   - includeSelectors: false
