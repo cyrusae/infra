@@ -111,7 +111,18 @@ locals {
       # same threshold). Without this, one slow disk sends two alerts.
       disabled = {
         etcdHighCommitDurations = true
+        # Same failure as AlertmanagerFailedToSendAlerts, which stays on. The
+        # chart's critical copy is for several Alertmanagers; we run one.
+        AlertmanagerClusterFailedToSendAlerts = true
       }
+    }
+
+    # The Healthchecks.io ping needs the internet, so every short drop set this
+    # off. The rule looks back 15 minutes, so with 30m it takes about 15 to 20
+    # minutes of failed sends (to Discord or Healthchecks.io) to fire.
+    # "for" is quoted because a bare one starts a Terraform for expression.
+    customRules = {
+      AlertmanagerFailedToSendAlerts = { "for" = "30m" }
     }
 
     prometheus = {
