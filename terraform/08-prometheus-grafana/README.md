@@ -85,6 +85,21 @@ The kube-prometheus-stack ships with rules covering:
 
 The rules for the scheduler, controller manager and kube-proxy are turned off in `values.tf`: k3s runs those inside its own process, where Prometheus can't reach them.
 
+### When Alertmanager can't send
+
+`AlertmanagerFailedToSendAlerts` (warning) covers both places Alertmanager sends to: Discord and the Healthchecks.io ping. The ping needs the internet, and the chart waits only 5 minutes, so every short internet drop set the alert off. `customRules` in `values.tf` makes the wait 30 minutes. The rule also looks back 15 minutes, so in practice it takes about 15 to 20 minutes of failed sends.
+
+The chart has a critical copy, `AlertmanagerClusterFailedToSendAlerts`, meant for several Alertmanagers. We run one, where both fire for the same failure, so `values.tf` turns the critical one off.
+
+To check what's loaded:
+
+```bash
+kubectl get prometheusrule -n monitoring kube-prometheus-stack-alertmanager.rules \
+  -o jsonpath='{range .spec.groups[*].rules[*]}{.alert}{" "}{.for}{"\n"}{end}' | grep FailedToSend
+```
+
+It should print one line: `AlertmanagerFailedToSendAlerts 30m`.
+
 ## Custom Homelab Rules
 
 Additional rules defined in this module:
